@@ -1,0 +1,2138 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!--
+  ВМГ-калькулятор Arma — параметры винтомоторной группы и контроллера скорости для ESC на прошивке Arma.
+  Copyright (C) 2026 Dmitry Ramensky
+  SPDX-License-Identifier: GPL-3.0-or-later
+
+  This program is free software: you can redistribute it and/or modify it under the terms of the
+  GNU General Public License as published by the Free Software Foundation, either version 3 of the
+  License, or (at your option) any later version. This program is distributed in the hope that it
+  will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY
+  or FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for more details:
+  https://www.gnu.org/licenses/
+-->
+<title>ВМГ-калькулятор Arma</title>
+<style>
+:root {
+  --bg: #0a0b0d;
+  --bg-soft: #101216;
+  --panel: #14171c;
+  --panel-2: #1a1e25;
+  --line: #272c35;
+  --line-soft: #1e222a;
+  --ink: #e7ebef;
+  --ink-soft: #b3bbc7;
+  --muted: #7f8996;
+  --green: #45d269;
+  --green-ink: #0a2a13;
+  --green-soft: rgba(69, 210, 105, .14);
+  --yellow: #f2c94c;
+  --yellow-ink: #2a2208;
+  --yellow-soft: rgba(242, 201, 76, .14);
+  --red: #ff7a6b;
+  --red-soft: rgba(255, 122, 107, .14);
+  --mono: ui-monospace, "Cascadia Mono", Consolas, "SF Mono", Menlo, monospace;
+  --radius: 10px;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; min-height: 100%; }
+body {
+  display: flex; flex-direction: column; min-height: 100vh;
+  background: var(--bg); color: var(--ink);
+  font: 14px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+}
+h2 { margin: 0 0 14px; font-size: 19px; }
+h3 { margin: 0 0 10px; font-size: 12.5px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .7px; }
+p { margin: 0 0 10px; }
+code { font-family: var(--mono); font-size: 12.5px; color: var(--yellow); background: var(--yellow-soft); padding: 1px 5px; border-radius: 4px; }
+.hidden { display: none !important; }
+.muted { color: var(--muted); }
+.soft { color: var(--ink-soft); }
+
+.top { display: flex; align-items: center; gap: 16px; padding: 10px 22px; background: #000; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+.brand { display: flex; align-items: center; gap: 12px; }
+.brand-title { font-size: 16px; font-weight: 700; letter-spacing: .3px; }
+.brand-sub { font-size: 12px; color: var(--muted); }
+.top-actions { margin-left: auto; display: flex; align-items: center; gap: 10px; }
+.lang { display: flex; border: 1px solid var(--line); border-radius: 999px; overflow: hidden; }
+.lang button { background: transparent; color: var(--muted); border: 0; padding: 5px 13px; font: inherit; font-size: 12px; font-weight: 700; cursor: pointer; }
+.lang button:hover { color: var(--ink); }
+.lang button.on { background: var(--green); color: var(--green-ink); }
+
+.steps { display: flex; justify-content: center; gap: 8px; padding: 10px 16px; background: var(--bg-soft); border-bottom: 1px solid var(--line); }
+.step { display: flex; align-items: center; gap: 8px; padding: 3px 14px 3px 3px; border-radius: 999px; color: var(--muted); font-size: 12.5px; }
+.step .n { display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: var(--panel-2); border: 1px solid var(--line); font-weight: 700; font-size: 11.5px; }
+.step.done .n { background: var(--green); border-color: var(--green); color: var(--green-ink); }
+.step.on { color: var(--ink); font-weight: 600; }
+.step.on .n { background: var(--yellow); border-color: var(--yellow); color: var(--yellow-ink); }
+
+.main { flex: 1; width: 100%; max-width: 980px; margin: 0 auto; padding: 20px 22px 28px; }
+.screen { display: none; }
+.screen.on { display: block; }
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px 18px; margin-bottom: 14px; }
+
+.scenario { display: grid; grid-template-columns: 44px 1fr 22px; align-items: center; gap: 14px; padding: 14px 16px; margin-bottom: 10px;
+  background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); cursor: pointer; transition: border-color .12s, background .12s; }
+.scenario:hover, .scenario:focus-visible { border-color: #454e5c; background: var(--panel-2); outline: none; }
+.scenario.on { border-color: var(--green); }
+.scenario .tag { font: 700 16px var(--mono); color: var(--yellow); }
+.scenario .name { font-weight: 600; margin-bottom: 2px; }
+.scenario .desc { color: var(--ink-soft); font-size: 13px; }
+.scenario .need { color: var(--muted); font-size: 12px; margin-top: 4px; }
+.scenario .mark { color: var(--green); font-weight: 700; text-align: center; opacity: 0; }
+.scenario.on .mark { opacity: 1; }
+
+.nav { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; margin-top: 6px; }
+.nav .spacer { flex: 1; }
+.btn { display: inline-flex; align-items: center; gap: 6px; padding: 8px 16px; border-radius: 8px; border: 1px solid var(--line);
+  background: var(--panel-2); color: var(--ink); font: inherit; font-size: 13.5px; cursor: pointer; }
+.btn:hover { border-color: #4a5361; }
+.btn:disabled { opacity: .45; cursor: not-allowed; }
+.btn.primary { background: var(--green); border-color: var(--green); color: var(--green-ink); font-weight: 700; }
+.btn.primary:hover:not(:disabled) { background: #5adf7d; }
+.btn.ghost { background: transparent; }
+.btn.sm { padding: 5px 11px; font-size: 12.5px; }
+
+.foot { padding: 10px 22px; background: #000; border-top: 1px solid var(--line); color: var(--muted); font-size: 12px; text-align: center; }
+
+.backdrop { position: fixed; inset: 0; z-index: 20; display: flex; align-items: center; justify-content: center; padding: 20px; background: rgba(0, 0, 0, .68); }
+.modal { width: min(1100px, 100%); max-height: 90vh; display: flex; flex-direction: column; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 18px 50px rgba(0, 0, 0, .55); }
+.modal-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 18px; border-bottom: 1px solid var(--line); }
+.modal-head h3 { margin: 0; color: var(--ink); font-size: 15px; text-transform: none; letter-spacing: 0; }
+.modal-body { padding: 16px 18px; overflow: auto; }
+.modal-foot { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding: 12px 18px; border-top: 1px solid var(--line); }
+.x { background: transparent; border: 0; color: var(--muted); font-size: 22px; line-height: 1; cursor: pointer; padding: 0 4px; }
+.x:hover { color: var(--ink); }
+
+.toast { position: fixed; left: 50%; bottom: 26px; z-index: 30; transform: translateX(-50%); max-width: min(640px, 92vw);
+  padding: 10px 16px; background: var(--panel-2); border: 1px solid var(--green); border-radius: 8px; box-shadow: 0 8px 24px rgba(0, 0, 0, .5); font-size: 13px; }
+.toast.warn { border-color: var(--yellow); }
+.toast.err { border-color: var(--red); }
+
+.small { font-size: 12px; }
+.tag { display: inline-block; padding: 1px 8px; border-radius: 999px; font-size: 11px; font-weight: 600; border: 1px solid var(--line); color: var(--ink-soft); white-space: nowrap; }
+.tag.user { border-color: var(--yellow); color: var(--yellow); background: var(--yellow-soft); }
+.tabs { display: flex; gap: 4px; margin-bottom: 12px; border-bottom: 1px solid var(--line); }
+.tab { background: transparent; border: 0; border-bottom: 2px solid transparent; color: var(--muted); font: inherit; font-size: 13px; padding: 7px 14px; cursor: pointer; }
+.tab:hover { color: var(--ink); }
+.tab.on { color: var(--ink); border-bottom-color: var(--yellow); font-weight: 600; }
+.search { width: 100%; margin-bottom: 8px; }
+.table-wrap { overflow-x: auto; max-height: 52vh; border: 1px solid var(--line); border-radius: 8px; }
+.table-wrap.tall { max-height: none; }
+table.grid { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+table.grid th, table.grid td { padding: 6px 10px; border-bottom: 1px solid var(--line-soft); text-align: left; white-space: nowrap; }
+table.grid th { position: sticky; top: 0; z-index: 1; background: var(--panel-2); color: var(--muted); font-weight: 600; }
+table.grid tbody tr:last-child td { border-bottom: 0; }
+table.grid tbody tr:hover td { background: var(--panel-2); }
+table.grid td.num { text-align: right; font-family: var(--mono); }
+table.grid td.act { text-align: right; }
+table.grid .btn + .btn { margin-left: 6px; }
+input.search { background: var(--bg-soft); border: 1px solid var(--line); border-radius: 8px; color: var(--ink); font: inherit; font-size: 13px; padding: 7px 11px; }
+input.search:focus { border-color: var(--yellow); outline: none; }
+
+.spacer { flex: 1; }
+.block-head { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; margin-bottom: 12px; }
+.block-head h3 { margin: 0; }
+.origin { font-size: 12px; color: var(--muted); }
+.seg { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+.seg button { background: transparent; border: 0; color: var(--muted); font: inherit; font-size: 12.5px; padding: 6px 12px; cursor: pointer; white-space: nowrap; }
+.seg button:hover { color: var(--ink); }
+.seg button.on { background: var(--yellow); color: var(--yellow-ink); font-weight: 700; }
+.fields { display: grid; grid-template-columns: repeat(auto-fill, minmax(215px, 1fr)); gap: 12px 16px; }
+.fields > .wide { grid-column: 1 / -1; }
+.field label { display: block; margin-bottom: 4px; font-size: 12.5px; color: var(--ink-soft); }
+.field input[type=text] { width: 100%; background: var(--bg-soft); border: 1px solid var(--line); border-radius: 8px; color: var(--ink); font: inherit; font-size: 14px; padding: 7px 10px; }
+.field input[type=text]:focus { border-color: var(--yellow); outline: none; }
+.field input.err { border-color: var(--red); background: var(--red-soft); }
+.hint { margin-top: 3px; font-size: 11.5px; color: var(--muted); }
+.radio-row { display: flex; flex-wrap: wrap; gap: 4px 18px; padding: 7px 0; }
+.radio-row label { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; cursor: pointer; }
+.radio-row input, .check input { accent-color: var(--green); }
+.check { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; cursor: pointer; }
+.check input { width: 15px; height: 15px; }
+.tools { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+.note { font-size: 12.5px; color: var(--muted); margin-top: 10px; }
+.note.warn { color: var(--yellow); }
+.cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(470px, 100%), 1fr)); gap: 14px; align-items: start; }
+.cols .card { min-width: 0; margin-bottom: 0; overflow-x: auto; }
+table.res { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+table.res th { padding: 10px 12px 6px; text-align: left; color: var(--muted); font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .7px; }
+table.res td { padding: 6px 12px; border-top: 1px solid var(--line-soft); vertical-align: top; }
+table.res tr:first-child td { border-top: 0; }
+table.res td.sym { width: 1%; font-family: var(--mono); color: var(--ink-soft); white-space: nowrap; }
+table.res td.v { text-align: right; font-family: var(--mono); font-size: 14.5px; color: var(--green); white-space: nowrap; }
+table.res td.v.warn { color: var(--yellow); }
+table.res td.u { width: 1%; color: var(--muted); white-space: nowrap; }
+table.res td.code { font-family: var(--mono); font-size: 12px; color: var(--yellow); white-space: nowrap; }
+table.res td.lbl { white-space: nowrap; }
+dl.kv { display: grid; grid-template-columns: auto 1fr; gap: 4px 16px; margin: 0; font-size: 13px; }
+dl.kv dt { color: var(--muted); }
+dl.kv dd { margin: 0; font-family: var(--mono); text-align: right; }
+dl.kv .kv-head { grid-column: 1 / -1; margin-top: 6px; color: var(--ink); font-weight: 600; }
+dl.kv .kv-head:first-child { margin-top: 0; }
+.warnbox { margin-bottom: 14px; padding: 8px 14px 8px 30px; border: 1px solid var(--yellow); border-radius: 8px; background: var(--yellow-soft); }
+.warnbox ul { margin: 4px 0 0; padding: 0; }
+.warnbox li { margin: 4px 0; }
+.chip { display: inline-block; padding: 1px 9px; border-radius: 999px; border: 1px solid var(--line); font-size: 11.5px; font-weight: 600; white-space: nowrap; }
+.chip.ok { color: var(--green); border-color: var(--green); background: var(--green-soft); }
+.chip.warn { color: var(--yellow); border-color: var(--yellow); background: var(--yellow-soft); }
+table.grid td .chip { display: block; max-width: 260px; white-space: normal; margin: 2px 0; }
+ul.plain { margin: 6px 0 0; padding-left: 18px; }
+ul.plain li { margin: 4px 0; }
+/* __CSS__ */
+</style>
+</head>
+<body>
+
+<header class="top">
+  <div class="brand">
+    <svg viewBox="0 0 48 48" width="38" height="38" aria-hidden="true">
+      <circle cx="24" cy="24" r="20" fill="none" stroke="#f2c94c" stroke-width="3.6"/>
+      <circle cx="24" cy="24" r="16.6" fill="none" stroke="#a8842a" stroke-width="1"/>
+      <g stroke="#e7ebef" stroke-width="2.3" stroke-linecap="round">
+        <line x1="24" y1="7.6" x2="24" y2="40.4"/>
+        <line x1="7.6" y1="24" x2="40.4" y2="24"/>
+        <line x1="12.4" y1="12.4" x2="35.6" y2="35.6"/>
+        <line x1="35.6" y1="12.4" x2="12.4" y2="35.6"/>
+      </g>
+      <circle cx="24" cy="24" r="4.8" fill="#f2c94c" stroke="#0a0b0d" stroke-width="1.6"/>
+    </svg>
+    <div>
+      <div class="brand-title" id="app-title"></div>
+      <div class="brand-sub" id="app-sub"></div>
+    </div>
+  </div>
+  <div class="top-actions">
+    <div class="lang" role="group" aria-label="Language">
+      <button type="button" data-lang="ru">RU</button>
+      <button type="button" data-lang="en">EN</button>
+    </div>
+    <button type="button" class="btn ghost sm" id="btn-db"></button>
+  </div>
+</header>
+
+<nav class="steps" id="steps">
+  <div class="step" data-step="home"><span class="n">1</span><span id="step-1"></span></div>
+  <div class="step" data-step="input"><span class="n">2</span><span id="step-2"></span></div>
+  <div class="step" data-step="result"><span class="n">3</span><span id="step-3"></span></div>
+</nav>
+
+<main class="main">
+  <section class="screen" id="screen-home"></section>
+  <section class="screen" id="screen-input">
+    <h2 id="input-title"></h2>
+    <div id="input-body"></div>
+    <div class="nav">
+      <button type="button" class="btn" id="btn-input-back"></button>
+      <span class="spacer"></span>
+      <button type="button" class="btn primary" id="btn-input-calc"></button>
+    </div>
+  </section>
+  <section class="screen" id="screen-result">
+    <h2 id="result-title"></h2>
+    <div id="result-body"></div>
+    <div class="nav" id="result-nav"></div>
+  </section>
+</main>
+
+<footer class="foot" id="foot"></footer>
+
+<div class="backdrop hidden" id="backdrop">
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+    <div class="modal-head">
+      <h3 id="modal-title"></h3>
+      <button type="button" class="x" id="modal-close" aria-label="Close">&times;</button>
+    </div>
+    <div class="modal-body" id="modal-body"></div>
+    <div class="modal-foot" id="modal-foot"></div>
+  </div>
+</div>
+
+<div class="toast hidden" id="toast"></div>
+
+<input type="file" id="file-param" accept=".param,.parm,.txt,.yml,.yaml" hidden>
+<input type="file" id="file-db" accept=".json,.csv,.txt" hidden>
+
+<script id="arma-logic">
+window.Arma = (function () {
+  'use strict';
+  var DEFAULTS = { fUtil: 0.94, eta: 0.83, rho: 1.2, fPwm: 32000, ts: 4, fm: 0.65, feWarn: 1400, feMax: 1600 };
+  var DB = { motors: [{"id":"kde-kde3520xf-400","vendor":"KDE","model":"KDE3520XF-400","num_poles":14.0,"kv":400.0,"flux_linkage":0.002179,"resistance":0.0438,"induct_direct":2.76e-05,"induct_quad":2.76e-05,"max_current":45.0,"power_w":1335.0,"flux_src":"id","rs_src":"id","l_src":"id","source":"Публичная база параметров моторов"},{"id":"t-motor-mn5212-kv340","vendor":"T-Motor","model":"MN5212-KV340","num_poles":22.0,"kv":340.0,"flux_linkage":0.001729,"resistance":0.0377,"induct_direct":1.33e-05,"induct_quad":1.33e-05,"max_current":35.0,"power_w":840.0,"flux_src":"id","rs_src":"id","l_src":"id","source":"Публичная база параметров моторов"},{"id":"kde-kde5215xf-220","vendor":"KDE","model":"KDE5215XF-220","num_poles":28.0,"kv":220.0,"flux_linkage":0.002009,"resistance":0.0482,"induct_direct":2.07e-05,"induct_quad":2.07e-05,"max_current":44.0,"power_w":1955.0,"flux_src":"id","rs_src":"id","l_src":"id","source":"Публичная база параметров моторов"},{"id":"gartt-ml5008-330kv","vendor":"Gartt","model":"ML5008 330KV","num_poles":14.0,"kv":330.0,"flux_linkage":0.002673,"resistance":0.0691,"induct_direct":3.64e-05,"induct_quad":3.64e-05,"max_current":40.0,"power_w":960.0,"flux_src":"id","rs_src":"id","l_src":"id","source":"Публичная база параметров моторов"},{"id":"blue-robotics-t500-thruster-r1","vendor":"Blue Robotics","model":"T500 Thruster R1","num_poles":14.0,"kv":202.0,"flux_linkage":0.003943,"resistance":0.08,"induct_direct":4.01e-05,"induct_quad":4.01e-05,"max_current":43.5,"power_w":1044.0,"flux_src":"id","rs_src":"lcr","l_src":"id","source":"Публичная база параметров моторов"},{"id":"mad-5005-eee-280kv","vendor":"MAD","model":"5005 EEE 280KV","num_poles":28.0,"kv":280.0,"flux_linkage":0.001459,"resistance":0.1007,"induct_direct":3.78e-05,"induct_quad":3.78e-05,"max_current":16.0,"power_w":240.0,"flux_src":"id","rs_src":"lcr","l_src":"id","source":"Публичная база параметров моторов"},{"id":"alva-industries-x60-kv120-prototype-p/n-100400","vendor":"Alva Industries","model":"X60 KV120 Prototype P/N 100400","num_poles":34.0,"kv":120.0,"flux_linkage":0.002664,"resistance":0.0825,"induct_direct":4.9e-06,"induct_quad":4.9e-06,"max_current":null,"power_w":940.0,"flux_src":"id","rs_src":"lcr","l_src":"id","source":"Публичная база параметров моторов"},{"id":"siage-kx-swx350-48","vendor":"Siage KX","model":"SWX350-48","num_poles":null,"kv":null,"flux_linkage":0.028783,"resistance":0.278,"induct_direct":0.000541,"induct_quad":0.000541,"max_current":60.0,"power_w":350.0,"flux_src":"id","rs_src":"lcr","l_src":"id","source":"Публичная база параметров моторов"},{"id":"t-motor-mn501-s-240kv","vendor":"T-Motor","model":"MN501-S 240KV","num_poles":28.0,"kv":240.0,"flux_linkage":0.00175,"resistance":0.0531,"induct_direct":2.69e-05,"induct_quad":2.69e-05,"max_current":25.0,"power_w":1200.0,"flux_src":"id","rs_src":"id","l_src":"id","source":"Публичная база параметров моторов"},{"id":"t-motor-mn501-s-300kv","vendor":"T-Motor","model":"MN501-S 300KV","num_poles":28.0,"kv":300.0,"flux_linkage":0.001459,"resistance":0.0346,"induct_direct":1.46e-05,"induct_quad":1.46e-05,"max_current":40.0,"power_w":1000.0,"flux_src":"id","rs_src":"id","l_src":"id","source":"Публичная база параметров моторов"},{"id":"t-motor-mn501-s-360kv","vendor":"T-Motor","model":"MN501-S 360KV","num_poles":28.0,"kv":360.0,"flux_linkage":0.001159,"resistance":0.0243,"induct_direct":9.35e-06,"induct_quad":9.35e-06,"max_current":40.0,"power_w":1000.0,"flux_src":"id","rs_src":"id","l_src":"id","source":"Публичная база параметров моторов"},{"id":"t-motor-gb4106","vendor":"T-Motor","model":"GB4106","num_poles":14.0,"kv":53.0,"flux_linkage":0.016292,"resistance":8.8165,"induct_direct":4.4e-06,"induct_quad":6.65e-06,"max_current":null,"power_w":null,"flux_src":"id","rs_src":"lcr","l_src":"lcr","source":"Публичная база параметров моторов"},{"id":"t-motor-gb2208","vendor":"T-Motor","model":"GB2208","num_poles":14.0,"kv":128.0,"flux_linkage":0.006736,"resistance":9.7725,"induct_direct":9.51e-07,"induct_quad":1.24e-06,"max_current":null,"power_w":null,"flux_src":"id","rs_src":"lcr","l_src":"lcr","source":"Публичная база параметров моторов"},{"id":"aeronavics-unnamed-13","vendor":"Aeronavics","model":"(model not specified)","num_poles":28.0,"kv":null,"flux_linkage":0.002511,"resistance":0.1226,"induct_direct":6.68e-05,"induct_quad":6.68e-05,"max_current":null,"power_w":null,"flux_src":"id","rs_src":"id","l_src":"id","source":"Публичная база параметров моторов"},{"id":"mad-mad-m6-c18-170kv","vendor":"MAD","model":"MAD M6 C18 170KV","num_poles":22.0,"kv":170.0,"flux_linkage":0.002492,"resistance":0.0605,"induct_direct":1.21e-05,"induct_quad":1.21e-05,"max_current":73.14,"power_w":3428.0,"flux_src":"id","rs_src":"lcr","l_src":"id","source":"Публичная база параметров моторов"},{"id":"hacker-motor-a40-26s-v4-280kv","vendor":"Hacker Motor","model":"A40-26S V4 280KV","num_poles":14.0,"kv":280.0,"flux_linkage":0.002942,"resistance":0.0752,"induct_direct":5.14e-05,"induct_quad":5.14e-05,"max_current":22.79,"power_w":null,"flux_src":"id","rs_src":"lcr","l_src":"id","source":"Публичная база параметров моторов"},{"id":"scorpion-mii-4010","vendor":"Scorpion","model":"MII-4010","num_poles":14.0,"kv":400.0,"flux_linkage":0.002115,"resistance":0.0508,"induct_direct":2.9e-05,"induct_quad":2.9e-05,"max_current":40.0,"power_w":1480.0,"flux_src":"id","rs_src":"id","l_src":"id","source":"Публичная база параметров моторов"},{"id":"mad-v62-ipe-v1.0-kv210","vendor":"MAD","model":"V62 IPE V1.0 KV210","num_poles":28.0,"kv":210.0,"flux_linkage":0.001958,"resistance":0.0295,"induct_direct":1.53e-05,"induct_quad":1.53e-05,"max_current":59.3,"power_w":2846.0,"flux_src":"id","rs_src":"id","l_src":"id","source":"Публичная база параметров моторов"},{"id":"motres-ciag_100_30-kv120","vendor":"Motres","model":"CIAG_100_30 KV120","num_poles":28.0,"kv":120.0,"flux_linkage":0.002971,"resistance":0.0114,"induct_direct":7.15e-06,"induct_quad":7.15e-06,"max_current":96.14,"power_w":2500.0,"flux_src":"id","rs_src":"id","l_src":"id","source":"Публичная база параметров моторов"},{"id":"eagle-motor-ua8110-64kv","vendor":"Eagle Motor","model":"UA8110-64KV","num_poles":42.0,"kv":64.0,"flux_linkage":0.00421,"resistance":0.1601,"induct_direct":8.47e-05,"induct_quad":8.47e-05,"max_current":30.0,"power_w":800.0,"flux_src":"id","rs_src":"id","l_src":"id","source":"Публичная база параметров моторов"},{"id":"voronez-4720","vendor":"voronez","model":"4720","num_poles":14.0,"kv":300.0,"flux_linkage":0.002625,"resistance":0.022,"induct_direct":null,"induct_quad":null,"max_current":112.0,"power_w":4500.0,"flux_src":"vendor","rs_src":"vendor","l_src":null,"source":"Публичная база параметров моторов"},{"id":"voronezh-4218","vendor":"voronezh","model":"4218","num_poles":14.0,"kv":350.0,"flux_linkage":0.00225,"resistance":0.02,"induct_direct":null,"induct_quad":null,"max_current":73.0,"power_w":null,"flux_src":"vendor","rs_src":"vendor","l_src":null,"source":"Публичная база параметров моторов"},{"id":"scorpion-ii-kv240","vendor":"Scorpion","model":"II KV240","num_poles":14.0,"kv":250.0,"flux_linkage":0.00289,"resistance":0.026,"induct_direct":9.69e-06,"induct_quad":9.69e-06,"max_current":65.0,"power_w":2700.0,"flux_src":"id","rs_src":"id","l_src":"id","source":"Публичная база параметров моторов"}], props: [{"id":"apc-15x8-e","vendor":"APC","model":"15x8 E","entry":"Oct 2022","blades":2,"folding":"no","d_m":0.381,"pitch_m":0.203,"j_kgm2":0.000381,"j_src":"measured","c1":0.0,"c2":1.44e-06,"rho_test":1.2,"cq":0.00589,"ct":null,"ct_src":null,"complete":true,"source":"Throni Airscrew and fan parameters (Google Sheet 1eMzzov2jVj9laNsVYpezjnt36Z_ivUhcqviybYKmXTY)"},{"id":"apc-18x10-e","vendor":"APC","model":"18x10 E","entry":"Oct 2022","blades":2,"folding":"no","d_m":0.457,"pitch_m":0.254,"j_kgm2":0.000762,"j_src":"measured","c1":0.0,"c2":3.81e-06,"rho_test":1.2,"cq":0.00629,"ct":0.1032122,"ct_src":"UIUC propeller database, static, mean of 10 points 1046-5466 RPM","complete":true,"source":"Throni Airscrew and fan parameters (Google Sheet 1eMzzov2jVj9laNsVYpezjnt36Z_ivUhcqviybYKmXTY)"},{"id":"apc-19x10-e","vendor":"APC","model":"19x10 E","entry":"Oct 2022","blades":2,"folding":"no","d_m":0.483,"pitch_m":0.254,"j_kgm2":0.000934,"j_src":"measured","c1":0.0,"c2":4.81e-06,"rho_test":1.2,"cq":0.00602,"ct":null,"ct_src":null,"complete":true,"source":"Throni Airscrew and fan parameters (Google Sheet 1eMzzov2jVj9laNsVYpezjnt36Z_ivUhcqviybYKmXTY)"},{"id":"apc-20x10-e","vendor":"APC","model":"20x10 E","entry":"Oct 2022","blades":2,"folding":"no","d_m":0.508,"pitch_m":0.254,"j_kgm2":0.00121,"j_src":"measured","c1":0.0,"c2":5.49e-06,"rho_test":1.2,"cq":0.00533,"ct":0.09873362499999999,"ct_src":"UIUC propeller database, static, mean of 8 points 1060-4473 RPM","complete":true,"source":"Throni Airscrew and fan parameters (Google Sheet 1eMzzov2jVj9laNsVYpezjnt36Z_ivUhcqviybYKmXTY)"},{"id":"sunnysky-eolo-15x5.5-cw","vendor":"SunnySky","model":"EOLO 15x5.5 CW","entry":"Oct 2022","blades":2,"folding":"no","d_m":0.381,"pitch_m":0.139,"j_kgm2":0.000267,"j_src":"measured","c1":0.0,"c2":1.28e-06,"rho_test":1.2,"cq":0.00525,"ct":null,"ct_src":null,"complete":true,"source":"Throni Airscrew and fan parameters (Google Sheet 1eMzzov2jVj9laNsVYpezjnt36Z_ivUhcqviybYKmXTY)"},{"id":"t-motor-cf-prop-15x5l","vendor":"T-Motor","model":"CF Prop 15x5L","entry":"Oct 2022","blades":2,"folding":"no","d_m":0.381,"pitch_m":0.127,"j_kgm2":0.000299,"j_src":"measured","c1":0.0,"c2":9.41e-07,"rho_test":1.2,"cq":0.00386,"ct":null,"ct_src":null,"complete":true,"source":"Throni Airscrew and fan parameters (Google Sheet 1eMzzov2jVj9laNsVYpezjnt36Z_ivUhcqviybYKmXTY)"},{"id":"t-motor-cf-prop-16x5.4l","vendor":"T-Motor","model":"CF Prop 16x5.4L","entry":"Oct 2022","blades":2,"folding":"no","d_m":0.406,"pitch_m":0.137,"j_kgm2":0.00035,"j_src":"measured","c1":0.0,"c2":1.31e-06,"rho_test":1.2,"cq":0.00392,"ct":null,"ct_src":null,"complete":true,"source":"Throni Airscrew and fan parameters (Google Sheet 1eMzzov2jVj9laNsVYpezjnt36Z_ivUhcqviybYKmXTY)"},{"id":"sunnysky-eolo-17x6.2-ccw","vendor":"SunnySky","model":"EOLO 17x6.2 CCW","entry":"Oct 2022","blades":2,"folding":"axial","d_m":0.431,"pitch_m":0.157,"j_kgm2":0.00044,"j_src":"measured","c1":2.01e-05,"c2":2.13e-06,"rho_test":1.2,"cq":0.00472,"ct":null,"ct_src":null,"complete":true,"source":"Throni Airscrew and fan parameters (Google Sheet 1eMzzov2jVj9laNsVYpezjnt36Z_ivUhcqviybYKmXTY)"},{"id":"meizlik-28x9.4p","vendor":"Meizlik","model":"28x9.4P","entry":"Oct 2022","blades":2,"folding":"no","d_m":0.711,"pitch_m":0.239,"j_kgm2":0.00248,"j_src":"measured","c1":0.0,"c2":2.32e-05,"rho_test":1.2,"cq":0.0042,"ct":null,"ct_src":null,"complete":true,"source":"Throni Airscrew and fan parameters (Google Sheet 1eMzzov2jVj9laNsVYpezjnt36Z_ivUhcqviybYKmXTY)"},{"id":"falconhobby-18-8x6-2l","vendor":"FalconHobby","model":"18 8X6 2L","entry":"Dec 2022","blades":2,"folding":"no","d_m":0.457,"pitch_m":0.152,"j_kgm2":0.00048,"j_src":"measured","c1":0.000104,"c2":2.29e-06,"rho_test":1.2,"cq":0.00377,"ct":null,"ct_src":null,"complete":true,"source":"Throni Airscrew and fan parameters (Google Sheet 1eMzzov2jVj9laNsVYpezjnt36Z_ivUhcqviybYKmXTY)"},{"id":"t-motor-cf-prop-17x5.8r","vendor":"T-Motor","model":"CF Prop 17x5.8R","entry":"Jan 2023","blades":2,"folding":"no","d_m":0.432,"pitch_m":0.147,"j_kgm2":0.00023,"j_src":"measured","c1":0.0,"c2":1.6e-06,"rho_test":1.2,"cq":0.00351,"ct":null,"ct_src":null,"complete":true,"source":"Throni Airscrew and fan parameters (Google Sheet 1eMzzov2jVj9laNsVYpezjnt36Z_ivUhcqviybYKmXTY)"},{"id":"aeronaut-cam-carbon-17x13","vendor":"Aeronaut","model":"CAM Carbon 17x13","entry":"Mar 2023","blades":2,"folding":"radial","d_m":0.432,"pitch_m":0.33,"j_kgm2":0.00034,"j_src":"measured","c1":0.0,"c2":2.65e-06,"rho_test":1.2,"cq":0.0058,"ct":null,"ct_src":null,"complete":true,"source":"Throni Airscrew and fan parameters (Google Sheet 1eMzzov2jVj9laNsVYpezjnt36Z_ivUhcqviybYKmXTY)"},{"id":"t-motor-cf-foldable-22.2x7.2","vendor":"T-Motor","model":"CF Foldable 22.2x7.2","entry":"May 2023","blades":2,"folding":"axial","d_m":0.564,"pitch_m":0.183,"j_kgm2":0.000816,"j_src":"measured","c1":0.0,"c2":5.23e-06,"rho_test":1.2,"cq":0.00302,"ct":null,"ct_src":null,"complete":true,"source":"Throni Airscrew and fan parameters (Google Sheet 1eMzzov2jVj9laNsVYpezjnt36Z_ivUhcqviybYKmXTY)"},{"id":"eagle-power-up34112-cf","vendor":"Eagle","model":"Power UP34112-CF","entry":"Jul 2023","blades":2,"folding":"axial","d_m":0.89,"pitch_m":0.284,"j_kgm2":0.008919,"j_src":"measured","c1":0.0,"c2":5.48e-05,"rho_test":1.2,"cq":0.00323,"ct":null,"ct_src":null,"complete":true,"source":"Throni Airscrew and fan parameters (Google Sheet 1eMzzov2jVj9laNsVYpezjnt36Z_ivUhcqviybYKmXTY)"},{"id":"t-motor-p18x6.1","vendor":"T-Motor","model":"P18x6.1","entry":"Oct 2023","blades":2,"folding":"no","d_m":0.457,"pitch_m":0.155,"j_kgm2":0.000464,"j_src":"measured","c1":0.0,"c2":2.32e-06,"rho_test":1.2,"cq":0.00384,"ct":null,"ct_src":null,"complete":true,"source":"Throni Airscrew and fan parameters (Google Sheet 1eMzzov2jVj9laNsVYpezjnt36Z_ivUhcqviybYKmXTY)"},{"id":"tarrot-15x5.5","vendor":"Tarrot","model":"15x5.5","entry":null,"blades":2,"folding":"no","d_m":0.381,"pitch_m":0.127,"j_kgm2":null,"j_src":null,"c1":0.0,"c2":null,"rho_test":1.2,"cq":null,"ct":null,"ct_src":null,"complete":false,"source":"Throni Airscrew and fan parameters (Google Sheet 1eMzzov2jVj9laNsVYpezjnt36Z_ivUhcqviybYKmXTY)"},{"id":"gemfan-1310-13x10-3-blade","vendor":"Gemfan","model":"1310 13X10 3-Blade","entry":null,"blades":3,"folding":"no","d_m":0.33,"pitch_m":0.254,"j_kgm2":null,"j_src":null,"c1":0.0,"c2":null,"rho_test":1.2,"cq":null,"ct":null,"ct_src":null,"complete":false,"source":"Throni Airscrew and fan parameters (Google Sheet 1eMzzov2jVj9laNsVYpezjnt36Z_ivUhcqviybYKmXTY)"},{"id":"t-motor-hep-l_15x5.5","vendor":"T-Motor","model":"HEP-L 15x5.5","blades":2,"folding":"no","d_m":0.3843,"pitch_m":0.1397,"j_kgm2":0.00019457695057500005,"j_src":"estimated","mass_g":31.0,"c1":0.0,"c2":9.78633681964417e-07,"rho_test":1.19,"cq":0.0038732988949651275,"ct":0.07835407892282467,"ct_src":"measured","rec_max_rpm":8400,"limit_rpm":9300,"rec_max_thrust_kg":4.0,"limit_thrust_kg":5.0,"complete":true,"source":"T-Motor official test data (RPM / torque / thrust / power), 22 C, 25 m","url":"https://uav-en.tmotor.com/2026/hep-l-series-carbon-fiber-prop_0430/1401.html"},{"id":"t-motor-hep-l_20x7","vendor":"T-Motor","model":"HEP-L 20x7","blades":2,"folding":"no","d_m":0.5116,"pitch_m":0.1778,"j_kgm2":0.0006006808152000002,"j_src":"estimated","mass_g":54.0,"c1":0.0,"c2":4.006540110117815e-06,"rho_test":1.19,"cq":0.003792534945419699,"ct":0.08049396438048494,"ct_src":"measured","rec_max_rpm":6950,"limit_rpm":7800,"rec_max_thrust_kg":9.0,"limit_thrust_kg":11.0,"complete":true,"source":"T-Motor official test data (RPM / torque / thrust / power), 22 C, 25 m","url":"https://uav-en.tmotor.com/2026/hep-l-series-carbon-fiber-prop_0430/1402.html"},{"id":"t-motor-hep-l_21x7","vendor":"T-Motor","model":"HEP-L 21x7","blades":2,"folding":"no","d_m":0.5374,"pitch_m":0.1778,"j_kgm2":0.0007855326272,"j_src":"estimated","mass_g":64.0,"c1":0.0,"c2":4.883029053726186e-06,"rho_test":1.19,"cq":0.003614213245241015,"ct":0.07788279413394289,"ct_src":"measured","rec_max_rpm":6800,"limit_rpm":7650,"rec_max_thrust_kg":10.0,"limit_thrust_kg":13.0,"complete":true,"source":"T-Motor official test data (RPM / torque / thrust / power), 22 C, 25 m","url":"https://uav-en.tmotor.com/2026/hep-l-series-carbon-fiber-prop_0430/1403.html"},{"id":"t-motor-hep-l_36x12","vendor":"T-Motor","model":"HEP-L 36x12","blades":2,"folding":"no","d_m":0.9199,"pitch_m":0.3048,"j_kgm2":0.0076244062501,"j_src":"estimated","mass_g":212.0,"c1":0.0,"c2":7.268280011908266e-05,"rho_test":1.19,"cq":0.003660507755030949,"ct":0.08010712648278341,"ct_src":"measured","rec_max_rpm":3800,"limit_rpm":4220,"rec_max_thrust_kg":28.0,"limit_thrust_kg":35.0,"complete":true,"source":"T-Motor official test data (RPM / torque / thrust / power), 22 C, 25 m","url":"https://uav-en.tmotor.com/2026/hep-l-series-carbon-fiber-prop_0430/1404.html"},{"id":"t-motor-hep-l_34x11.5","vendor":"T-Motor","model":"HEP-L 34x11.5","blades":2,"folding":"no","d_m":0.8681,"pitch_m":0.2921,"j_kgm2":0.00595718910705,"j_src":"estimated","mass_g":186.0,"c1":0.0,"c2":6.40779121888089e-05,"rho_test":1.19,"cq":0.004311936406810105,"ct":0.09237722452370542,"ct_src":"measured","rec_max_rpm":3830,"limit_rpm":4300,"rec_max_thrust_kg":26.0,"limit_thrust_kg":33.0,"complete":true,"source":"T-Motor official test data (RPM / torque / thrust / power), 22 C, 25 m","url":"https://uav-en.tmotor.com/2026/hep-l-series-carbon-fiber-prop_0430/1405.html"},{"id":"t-motor-hep-l_22x7.2","vendor":"T-Motor","model":"HEP-L 22x7.2","blades":2,"folding":"no","d_m":0.5622,"pitch_m":0.1829,"j_kgm2":0.0009940365018000002,"j_src":"estimated","mass_g":74.0,"c1":0.0,"c2":5.785614659051621e-06,"rho_test":1.19,"cq":0.003417496463338469,"ct":0.07658219647743097,"ct_src":"measured","rec_max_rpm":6550,"limit_rpm":7350,"rec_max_thrust_kg":11.0,"limit_thrust_kg":14.0,"complete":true,"source":"T-Motor official test data (RPM / torque / thrust / power), 22 C, 25 m","url":"https://uav-en.tmotor.com/2026/hep-l-series-carbon-fiber-prop_0430/1406.html"},{"id":"t-motor-hep-l_32x11","vendor":"T-Motor","model":"HEP-L 32x11","blades":2,"folding":"no","d_m":0.8229,"pitch_m":0.2794,"j_kgm2":0.0047198359377,"j_src":"estimated","mass_g":164.0,"c1":0.0,"c2":4.034222700791613e-05,"rho_test":1.19,"cq":0.003546805167660771,"ct":0.07830452226212951,"ct_src":"measured","rec_max_rpm":4450,"limit_rpm":4930,"rec_max_thrust_kg":24.0,"limit_thrust_kg":30.0,"complete":true,"source":"T-Motor official test data (RPM / torque / thrust / power), 22 C, 25 m","url":"https://uav-en.tmotor.com/2026/hep-l-series-carbon-fiber-prop_0430/1407.html"},{"id":"t-motor-hep-l_30x10.5","vendor":"T-Motor","model":"HEP-L 30x10.5","blades":2,"folding":"no","d_m":0.7716,"pitch_m":0.2667,"j_kgm2":0.0036436433472000003,"j_src":"estimated","mass_g":144.0,"c1":0.0,"c2":2.869334869038317e-05,"rho_test":1.19,"cq":0.0034804301045968486,"ct":0.07710582472031892,"ct_src":"measured","rec_max_rpm":4880,"limit_rpm":5500,"rec_max_thrust_kg":22.0,"limit_thrust_kg":28.0,"complete":true,"source":"T-Motor official test data (RPM / torque / thrust / power), 22 C, 25 m","url":"https://uav-en.tmotor.com/2026/hep-l-series-carbon-fiber-prop_0430/1408.html"},{"id":"t-motor-hep-l_29x11","vendor":"T-Motor","model":"HEP-L 29x11","blades":2,"folding":"no","d_m":0.7419,"pitch_m":0.2794,"j_kgm2":0.0029474755915500006,"j_src":"estimated","mass_g":126.0,"c1":0.0,"c2":2.6656590869253858e-05,"rho_test":1.19,"cq":0.003934508848133346,"ct":0.08517051569156993,"ct_src":"measured","rec_max_rpm":4900,"limit_rpm":5420,"rec_max_thrust_kg":21.0,"limit_thrust_kg":26.0,"complete":true,"source":"T-Motor official test data (RPM / torque / thrust / power), 22 C, 25 m","url":"https://uav-en.tmotor.com/2026/hep-l-series-carbon-fiber-prop_0430/1409.html"},{"id":"t-motor-hep-l_28x9","vendor":"T-Motor","model":"HEP-L 28x9","blades":2,"folding":"no","d_m":0.7153,"pitch_m":0.2286,"j_kgm2":0.00256594526135,"j_src":"estimated","mass_g":118.0,"c1":0.0,"c2":2.028614545548696e-05,"rho_test":1.19,"cq":0.003593943002698344,"ct":0.08032837853604245,"ct_src":"measured","rec_max_rpm":5170,"limit_rpm":5780,"rec_max_thrust_kg":19.0,"limit_thrust_kg":24.0,"complete":true,"source":"T-Motor official test data (RPM / torque / thrust / power), 22 C, 25 m","url":"https://uav-en.tmotor.com/2026/hep-l-series-carbon-fiber-prop_0430/1410.html"},{"id":"t-motor-hep-l_26x8.8","vendor":"T-Motor","model":"HEP-L 26x8.8","blades":2,"folding":"no","d_m":0.6652,"pitch_m":0.2235,"j_kgm2":0.0019934221352,"j_src":"estimated","mass_g":106.0,"c1":0.0,"c2":1.4939759649573716e-05,"rho_test":1.19,"cq":0.003805355044291449,"ct":0.08334565933037807,"ct_src":"measured","rec_max_rpm":5400,"limit_rpm":6000,"rec_max_thrust_kg":16.0,"limit_thrust_kg":20.0,"complete":true,"source":"T-Motor official test data (RPM / torque / thrust / power), 22 C, 25 m","url":"https://uav-en.tmotor.com/2026/hep-l-series-carbon-fiber-prop_0430/1411.html"}] };
+  var TAU = 2 * Math.PI, SQRT2 = Math.SQRT2, SQRT3 = Math.sqrt(3), G = 9.80665;
+
+  // Постоянные мотора (таблица 1.1). K_e = K_τ в соглашении αβ-преобразования,
+  // K_t — постоянная момента, связывающая момент с амплитудой фазного тока.
+  function constants(m) {
+    var p = +m.num_poles, phi = +m.flux_linkage;
+    var ke = SQRT3 / 2 * p * phi;
+    return { ke: ke, kt: ke, kvRad: 1 / ke, kvRpm: 60 / (TAU * ke), ktPhys: 0.75 * p * phi };
+  }
+
+  // Все выходы сценария 1.1 для скорости omega [рад/с] и момента tau [N·m] (Id = 0).
+  function solve11(motor, omega, tau, opt) {
+    var d = {}, k;
+    for (k in DEFAULTS) d[k] = DEFAULTS[k];
+    for (k in (opt || {})) if (opt[k] !== undefined && opt[k] !== null) d[k] = opt[k];   // пропущенное — по умолчанию
+    var p = +motor.num_poles, Rs = +motor.resistance, phi = +motor.flux_linkage, Lq = +motor.induct_quad;
+    var c = constants(motor);
+    var we = p / 2 * omega, iq = tau / c.ktPhys;
+    var ud = -we * Lq * iq, uq = Rs * iq + we * phi;
+    var uphase = Math.sqrt(ud * ud + uq * uq);
+    var udc = SQRT3 * uphase / d.fUtil;
+    var pmech = omega * tau, pdc = pmech / d.eta;
+    return {
+      rpm: omega * 60 / TAU, omega: omega, we: we, fe: p * omega / (4 * Math.PI),
+      kvRpm: c.kvRpm, kvRad: c.kvRad, kt: c.kt, ktPhys: c.ktPhys,
+      iq: iq, irms: iq / SQRT2, ud: ud, uq: uq, uphase: uphase, udc: udc,
+      pmech: pmech, pdc: pdc, idc: pdc / udc
+    };
+  }
+
+  // Модель пропеллера: Q = c1·ω + c2·ω², T = Ct·ρ·n²·D⁴.
+  var prop = {
+    // коэффициенты заданы при rho_test — пересчёт к рабочей плотности
+    coef: function (pr, rho) {
+      var r = rho || DEFAULTS.rho, k = r / (+pr.rho_test || r);
+      return { c1: (+pr.c1 || 0) * k, c2: (+pr.c2 || 0) * k };
+    },
+    cq: function (pr) {
+      var D = +pr.d_m, rho = +pr.rho_test;
+      return 4 * Math.PI * Math.PI * (+pr.c2 || 0) / (rho * Math.pow(D, 5));
+    },
+    // точка пропеллера при скорости omega [рад/с]; тяга без Ct — оценка по теории импульсов
+    at: function (pr, omega, rho) {
+      rho = rho || DEFAULTS.rho;
+      var cf = prop.coef(pr, rho), q = cf.c1 * omega + cf.c2 * omega * omega;
+      var n = omega / TAU, D = +pr.d_m, ct = +pr.ct, thrust, estimated = false;
+      if (isFinite(ct) && ct > 0) thrust = ct * rho * n * n * Math.pow(D, 4);
+      else {
+        var area = Math.PI * D * D / 4;
+        thrust = Math.pow(DEFAULTS.fm * q * omega, 2 / 3) * Math.pow(2 * rho * area, 1 / 3);
+        estimated = true;
+      }
+      return { torque: q, thrustN: thrust, thrustKg: thrust / G, estimated: estimated, c1: cf.c1, c2: cf.c2 };
+    },
+    // скорость omega, при которой тяга винта равна thrustKg [кг] (модель монотонная — деление пополам)
+    omegaForThrust: function (pr, thrustKg, rho) {
+      return solveOmega(function (w) { return prop.at(pr, w, rho).thrustN; }, thrustKg * G);
+    }
+  };
+
+  // Монотонно возрастающая fn: скорость omega, при которой fn(omega) = target.
+  function solveOmega(fn, target) {
+    if (!(target > 0)) return 0;
+    var lo = 0, hi = 10, mid, i;
+    while (fn(hi) < target && hi < 1e6) hi *= 2;
+    for (i = 0; i < 200; i++) {
+      mid = (lo + hi) / 2;
+      if (fn(mid) < target) lo = mid; else hi = mid;
+    }
+    return (lo + hi) / 2;
+  }
+
+  // Подбор мотора (spec.md §5): рабочая точка с заданным пропеллером для каждого мотора базы.
+  // inp: {prop, targetKind: 'thrust'|'power'|'current'|'voltage', target, udc, fUtil, eta, motors}
+  // Результат: rows — не исключённые моторы (отсортированы), excluded — исключённые с причиной 'fe' | 'nodata'.
+  function calc13(inp) {
+    var pr = inp.prop, kind = inp.targetKind, target = +inp.target, udc = +inp.udc;
+    var opt = { fUtil: inp.fUtil, eta: inp.eta }, rows = [], excluded = [];
+    var Q = function (w) { return prop.at(pr, w).torque; };
+    var has = function (v) { return v !== null && v !== undefined && isFinite(+v); };
+    var pos = function (v) { return has(v) && +v > 0 ? +v : null; };
+    var EPS = 1 + 1e-9;                                        // допуск деления пополам
+    var limRpm = pos(pr.limit_rpm), recRpm = pos(pr.rec_max_rpm);
+    (inp.motors || DB.motors).forEach(function (m) {
+      var p = +m.num_poles, phi = +m.flux_linkage, Rs = +m.resistance, Lq = +m.induct_quad;
+      if (!(has(m.num_poles) && p > 0 && has(m.flux_linkage) && phi > 0 && has(m.resistance) && Rs > 0
+        && has(m.induct_quad) && Lq >= 0)) {
+        excluded.push({ motor: m, excluded: true, reason: 'nodata', r: null, flags: [] });
+        return;
+      }
+      var maxI = pos(m.max_current), omega, pa, r, row, wLim, capped = false;
+      var udcOf = function (w) { return solve11(m, w, Q(w), opt).udc; };
+      var iqOf = function (w) { return solve11(m, w, Q(w), opt).iq; };
+      if (kind === 'thrust') omega = prop.omegaForThrust(pr, target);
+      else if (kind === 'power') omega = solveOmega(function (w) { return Q(w) * w; }, target);
+      else if (kind === 'current') omega = solveOmega(Q, constants(m).ktPhys * target);
+      else {                                                    // напряжение: наибольшая точка при этом напряжении
+        omega = solveOmega(udcOf, target);
+        if (maxI !== null) omega = Math.min(omega, solveOmega(iqOf, maxI));
+      }
+      row = { motor: m, excluded: false, reason: null, flags: [], maxI: maxI };
+      if (limRpm !== null) {
+        wLim = limRpm * TAU / 60;
+        if (omega > wLim) { omega = wLim; capped = true; row.flags.push('rpmLimit'); }
+      }
+      pa = prop.at(pr, omega);
+      r = solve11(m, omega, pa.torque, opt);
+      row.r = r;
+      row.thrustKg = pa.thrustKg;
+      row.estimated = pa.estimated;
+      if (r.fe > DEFAULTS.feMax) { row.excluded = true; row.reason = 'fe'; excluded.push(row); return; }
+      if (capped && ((kind === 'thrust' && pa.thrustKg < target) || (kind === 'power' && r.pmech < target)
+        || (kind === 'current' && r.iq < target))) row.flags.push('capped');
+      if (maxI !== null && r.iq > maxI * EPS) row.flags.push('current');
+      if (udc > 0 && r.udc > udc * EPS) row.flags.push('voltage');
+      if (r.fe > DEFAULTS.feWarn) row.flags.push('fe');
+      if (!capped && recRpm !== null && r.rpm > recRpm) row.flags.push('rpmRec');
+      rows.push(row);
+    });
+    rows.sort(function (a, b) {
+      var wa = a.flags.length ? 1 : 0, wb = b.flags.length ? 1 : 0;
+      if (wa !== wb) return wa - wb;                           // без предупреждений — первыми
+      if (kind === 'voltage' && a.thrustKg !== b.thrustKg) return b.thrustKg - a.thrustKg;
+      if (a.r.pdc !== b.r.pdc) return a.r.pdc - b.r.pdc;       // наименьшая требуемая мощность источника
+      return a.r.iq - b.r.iq;
+    });
+    return { rows: rows, excluded: excluded, kind: kind, target: target, udc: udc };
+  }
+
+  // Параметры контура скорости (spec.md §4):
+  // K_p = 4·J·R/(3·δ·P·φ·(ts/f_PWM)), K_i = K_p/(δ·4/f_PWM), K_d = C1 = 0, C2 = Cq·R²·ρ·D⁵/(4π²).
+  function calc12(x) {
+    var kp = 4 * x.J * x.gear / (3 * x.delta * x.poles * x.flux * (x.ts / x.fPwm));
+    return { kp: kp, ki: kp / (x.delta * (4 / x.fPwm)), kd: 0, c1: 0,
+      c2: x.cq * x.gear * x.gear * x.rho * Math.pow(x.D, 5) / (4 * Math.PI * Math.PI) };
+  }
+
+  // Файл параметров *.param (spec.md §7). Читаются DroneCAN GUI Tool («имя значение»), Kucher (YAML),
+  // «имя=value», разделители запятая и табуляция, комментарии «#», BOM. Выгружается формат DroneCAN GUI Tool (CRLF).
+  // raw — значение точно как в файле; имена параметров не переименовываются.
+  var PARAM_ORDER = ['m.num_poles', 'm.max_current', 'm.flux_linkage', 'm.resistance', 'm.induct_direct', 'm.induct_quadrat',
+    'm.max_eangvel', 'm.eangvel_ctl_kp', 'm.eangvel_ctl_ki', 'm.eangvel_ctl_kd', 'load.linear_coef', 'load.square_coef',
+    'vsi.pwm_freq'];
+  var param = {
+    parse: function (text) {
+      var out = {}, lines = String(text).replace(/^\uFEFF/, '').split(/\r\n|\n|\r/), i, m, name, raw, next;
+      for (i = 0; i < lines.length; i++) {
+        m = lines[i].match(/^\s*([A-Za-z_][A-Za-z0-9_\-]*(?:\.[A-Za-z0-9_\-]+)*)\s*[:=,]?\s*(.*?)\s*$/);
+        if (!m) continue;
+        name = m[1];
+        raw = m[2].replace(/\s+#.*$/, '');                 // комментарий в конце строки
+        if (raw === '') {                                   // Kucher: значение — в следующей строке, «- значение»
+          next = (lines[i + 1] || '').match(/^\s*-\s+(.*?)\s*$/);
+          if (next) { raw = next[1].replace(/\s+#.*$/, ''); i++; }
+        }
+        if (raw === '') continue;
+        out[name] = { raw: raw, value: /^(True|true)$/.test(raw) ? true : /^(False|false)$/.test(raw) ? false
+          : isNaN(Number(raw)) ? raw : Number(raw) };
+      }
+      return out;
+    },
+    // запись мотора из параметров m.* (числа или null) или null, если моторных параметров нет
+    motorFrom: function (params) {
+      function v(n) { return params[n] && typeof params[n].value === 'number' ? params[n].value : null; }
+      var lq = v('m.induct_quad');
+      if (lq === null) lq = v('m.induct_quadrat');
+      var m = { num_poles: v('m.num_poles'), max_current: v('m.max_current'), flux_linkage: v('m.flux_linkage'),
+        resistance: v('m.resistance'), induct_direct: v('m.induct_direct'), induct_quad: lq, max_eangvel: v('m.max_eangvel') };
+      if (m.num_poles === null && m.flux_linkage === null && m.resistance === null && m.induct_quad === null) return null;
+      return m;
+    },
+    // текст в формате DroneCAN GUI Tool: импортированный набор (может быть null) с новыми значениями;
+    // неизменённые параметры выводятся точно так, как были записаны в файле
+    export: function (params, updates) {
+      updates = updates || {};
+      var lines = [], done = {};
+      function add(name) {
+        var v = updates[name];
+        if (done[name] || v === undefined || v === null || String(v).trim() === '') return;
+        lines.push(name + ' ' + (typeof v === 'boolean' ? (v ? 'True' : 'False')
+          : typeof v === 'number' ? String(Number(v.toPrecision(17))) : String(v).trim()));
+        done[name] = true;
+      }
+      Object.keys(params || {}).forEach(function (name) {
+        add(name);
+        if (!done[name]) { lines.push(name + ' ' + params[name].raw); done[name] = true; }
+      });
+      PARAM_ORDER.forEach(add);
+      Object.keys(updates).forEach(add);
+      return lines.length ? lines.join('\r\n') + '\r\n' : '';
+    }
+  };
+
+  // Файл базы (interfaces.md §5): JSON со всеми записями и CSV по одной таблице — разделитель «;», запятая в дроби.
+  var DB_FIELDS = {
+    motors: ['id', 'vendor', 'model', 'num_poles', 'kv', 'flux_linkage', 'resistance', 'induct_direct', 'induct_quad',
+      'max_current', 'power_w', 'flux_src', 'rs_src', 'l_src', 'source'],
+    props: ['id', 'vendor', 'model', 'd_m', 'pitch_m', 'c1', 'c2', 'rho_test', 'cq', 'ct', 'j_kgm2', 'rec_max_rpm',
+      'limit_rpm', 'complete', 'ct_src', 'j_src', 'source']
+  };
+  var DB_TEXT = { id: 1, vendor: 1, model: 1, flux_src: 1, rs_src: 1, l_src: 1, ct_src: 1, j_src: 1, source: 1 };
+  var db = {
+    fields: DB_FIELDS,
+    newId: function () { return 'user-' + Date.now().toString(36) + '-' + Math.floor(Math.random() * 1e6).toString(36); },
+    cell: function (v) {
+      if (v === null || v === undefined) return '';
+      var s = typeof v === 'number' ? String(v).replace('.', ',')
+        : typeof v === 'boolean' ? (v ? 'true' : 'false') : String(v);
+      return /[;"\r\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+    },
+    csv: function (kind, records) {
+      return [DB_FIELDS[kind].join(';')].concat((records || []).map(function (r) {
+        return DB_FIELDS[kind].map(function (k) { return db.cell(r[k]); }).join(';');
+      })).join('\r\n') + '\r\n';
+    },
+    // CSV -> {kind, rows}: таблица узнаётся по заголовку (d_m — пропеллеры, иначе моторы), строки — сырые значения
+    parseCsv: function (text) {
+      var rows = [], row = [], cell = '', quoted = false, s = String(text).replace(/^\uFEFF/, ''), i, c;
+      function endLine() {
+        if (cell !== '' || row.length) { row.push(cell); rows.push(row); }
+        row = []; cell = '';
+      }
+      for (i = 0; i < s.length; i++) {
+        c = s.charAt(i);
+        if (quoted) {
+          if (c === '"') { if (s.charAt(i + 1) === '"') { cell += '"'; i++; } else quoted = false; }
+          else cell += c;
+        } else if (c === '"' && cell === '') quoted = true;
+        else if (c === ';') { row.push(cell); cell = ''; }
+        else if (c === '\n') endLine();
+        else if (c !== '\r') cell += c;
+      }
+      endLine();
+      var head = rows.length ? rows[0].map(function (h) { return h.trim(); }) : [];
+      return { kind: head.indexOf('d_m') >= 0 ? 'props' : 'motors', rows: rows.slice(1).map(function (r) {
+        var o = {};
+        head.forEach(function (h, i) { if (h) o[h] = r[i]; });
+        return o;
+      }).filter(function (o) { return String(o.vendor || '').trim() !== '' || String(o.model || '').trim() !== ''; }) };
+    },
+    // запись любого происхождения -> известные поля с нужными типами (число, строка, boolean; пустое — null)
+    normalize: function (kind, rec) {
+      var o = {};
+      DB_FIELDS[kind].forEach(function (k) {
+        var v = rec ? rec[k] : undefined, n;
+        if (v === undefined || v === null || (typeof v === 'string' && v.trim() === '')) { o[k] = null; return; }
+        if (DB_TEXT[k]) o[k] = String(v).trim();
+        else if (k === 'complete') o[k] = v === true || v === 'true' || v === 1 || v === '1';
+        else { n = typeof v === 'number' ? v : Number(String(v).replace(',', '.')); o[k] = isFinite(n) ? n : null; }
+      });
+      return o;
+    },
+    // сливает импортированные записи с текущей базой: встроенные не дублируются (по id или по имени),
+    // свои обновляются по id, записи без id добавляются с новым id
+    merge: function (kind, incoming, builtin, user) {
+      var res = { list: user.slice(), added: 0, updated: 0, skipped: 0 }, fresh = {};
+      function sameName(a, b) { return (a.vendor || '') === (b.vendor || '') && (a.model || '') === (b.model || ''); }
+      function sameRecord(a, b) {
+        return DB_FIELDS[kind].every(function (k) { return (a[k] === undefined ? null : a[k]) === b[k]; });
+      }
+      (incoming || []).forEach(function (raw) {
+        var rec = db.normalize(kind, raw), i = -1;
+        if (!(rec.vendor || rec.model) || builtin.some(function (b) { return b.id === rec.id || sameName(b, rec); })) {
+          res.skipped++;
+          return;
+        }
+        res.list.some(function (r, j) { if ((rec.id && r.id === rec.id) || sameName(r, rec)) { i = j; return true; } });
+        if (i >= 0 && (fresh[res.list[i].id] || sameRecord(res.list[i], rec))) {     // повтор внутри файла или запись не изменилась
+          res.skipped++;
+          return;
+        }
+        if (i >= 0) { rec.id = res.list[i].id; res.list[i] = rec; res.updated++; }
+        else {
+          if (!/^user-/.test(rec.id || '')) rec.id = db.newId();                    // свой id сохраняется — файл можно переносить между браузерами
+          res.list.push(rec);
+          fresh[rec.id] = true;
+          res.added++;
+        }
+      });
+      return res;
+    }
+  };
+
+  /* __LOGIC__ */
+  return { VERSION: '1.0.0', DEFAULTS: DEFAULTS, DB: DB, constants: constants, solve11: solve11, prop: prop, calc12: calc12, calc13: calc13, param: param, db: db /* __LOGIC_EXPORT__ */ };
+})();
+</script>
+
+<script id="arma-ui">
+(function () {
+  'use strict';
+  var A = window.Arma;
+
+  // ---------- тексты интерфейса ----------
+  var T = {
+    ru: {
+      appTitle: 'ВМГ-калькулятор Arma',
+      appSub: 'Параметры электропривода для контроллеров на прошивке Arma',
+      step1: 'Сценарий', step2: 'Параметры', step3: 'Результат',
+      next: 'Далее', back: 'Назад', calc: 'Рассчитать',
+      footer: 'Один HTML-файл · без установки · без сети',
+      homeTitle: 'Что вы хотите спроектировать?',
+      homeHint: 'Выберите сценарий: мастер проведёт по шагам и подскажет, какие данные понадобятся.',
+      sc11: 'Максимально достижимые мощность, момент и тяга',
+      sc11d: 'Токи, напряжения и требуемая мощность источника для заданных мотора, нагрузки и скорости.',
+      sc11need: 'Понадобятся: параметры мотора, скорость вала и нагрузка (момент или мощность).',
+      sc12: 'Динамические параметры регулятора скорости',
+      sc12d: 'Коэффициенты Kp, Ki, Kd регулятора скорости и feed-forward нагрузки для мотора с винтом.',
+      sc12need: 'Понадобятся: параметры мотора и пропеллера, момент инерции.',
+      sc13: 'Подбор мотора',
+      sc13d: 'Моторы из базы под целевые тягу, мощность, ток или напряжение с заданным винтом.',
+      sc13need: 'Понадобятся: пропеллер, цель и напряжение питания.',
+      pickScenario: 'Сначала выберите сценарий.'
+    },
+    en: {
+      appTitle: 'Arma VMG Calculator',
+      appSub: 'Electric drive parameters for Arma firmware ESCs',
+      step1: 'Scenario', step2: 'Parameters', step3: 'Result',
+      next: 'Next', back: 'Back', calc: 'Calculate',
+      footer: 'Single HTML file · no installation · offline',
+      homeTitle: 'What would you like to design?',
+      homeHint: 'Choose a scenario: the wizard walks you through the steps and tells you which data you need.',
+      sc11: 'Maximum achievable power, torque and thrust',
+      sc11d: 'Currents, voltages and the required supply power for a given motor, load and speed.',
+      sc11need: 'You will need: motor parameters, shaft speed and load (torque or power).',
+      sc12: 'Speed controller dynamics',
+      sc12d: 'Kp, Ki, Kd of the speed loop and the load feed-forward for a motor with a propeller.',
+      sc12need: 'You will need: motor and propeller parameters, moment of inertia.',
+      sc13: 'Motor selection',
+      sc13d: 'Motors from the database for a target thrust, power, current or voltage with a given propeller.',
+      sc13need: 'You will need: a propeller, a target and the supply voltage.',
+      pickScenario: 'Select a scenario first.'
+    }
+  };
+
+  // ---------- состояние ----------
+  var S = {
+    lang: 'ru',
+    scenario: null,          // '11' | '12' | '13'
+    screen: 'home',          // 'home' | 'input' | 'result'
+    motor: null, prop: null,
+    paramSet: null,         // импортированный набор *.param — основа экспорта
+    paramName: '',          // имя загруженного файла
+    in11: {}, in12: {}, in13: {},
+    result: null
+  };
+
+  // ---------- локальное хранилище (может быть недоступно для file://) ----------
+  var store = {
+    ok: false,
+    probe: function () {
+      try { localStorage.setItem('arma_vmg_probe', '1'); localStorage.removeItem('arma_vmg_probe'); this.ok = true; }
+      catch (e) { this.ok = false; }
+    },
+    get: function (key) {
+      try { var v = localStorage.getItem(key); return v === null ? null : v; } catch (e) { return null; }
+    },
+    set: function (key, value) {
+      try { localStorage.setItem(key, value); return true; } catch (e) { return false; }
+    }
+  };
+
+  // ---------- тексты ----------
+  function t(key, vars) {
+    var dic = T[S.lang] || T.ru;
+    var s = dic[key];
+    if (s === undefined) s = T.ru[key];
+    if (s === undefined) return key;
+    if (vars) Object.keys(vars).forEach(function (k) { s = s.split('{' + k + '}').join(vars[k]); });
+    return s;
+  }
+
+  // ---------- DOM ----------
+  function $(id) { return document.getElementById(id); }
+  function el(tag, attrs) {
+    var node = document.createElement(tag), i, k, v;
+    if (attrs) {
+      for (k in attrs) {
+        v = attrs[k];
+        if (v === undefined || v === null || v === false) continue;
+        if (k === 'class') node.className = v;
+        else if (k === 'text') node.textContent = v;
+        else if (k === 'value') node.value = v;
+        else if (k === 'checked' || k === 'selected' || k === 'disabled' || k === 'hidden') node[k] = !!v;
+        else if (k.indexOf('on') === 0 && typeof v === 'function') node.addEventListener(k.slice(2), v);
+        else node.setAttribute(k, v === true ? '' : v);
+      }
+    }
+    for (i = 2; i < arguments.length; i++) append(node, arguments[i]);
+    return node;
+  }
+  // append(node, child, ...) — дочерние элементы по одному или списком; null и false пропускаются
+  function append(node) {
+    for (var i = 1; i < arguments.length; i++) {
+      var child = arguments[i];
+      if (child === undefined || child === null || child === false) continue;
+      if (Array.isArray(child)) append.apply(null, [node].concat(child));
+      else node.appendChild(typeof child === 'string' || typeof child === 'number' ? document.createTextNode(String(child)) : child);
+    }
+  }
+  function clear(node) { while (node.firstChild) node.removeChild(node.firstChild); }
+  // число к строке: d знаков после точки, без минус-нуля; null -> прочерк
+  function fmt(v, d) {
+    if (v === null || v === undefined || !isFinite(v)) return '—';
+    var s = Number(v).toFixed(d === undefined ? 3 : d);
+    if (s.indexOf('-') === 0 && parseFloat(s) === 0) s = s.slice(1);
+    return s;
+  }
+  // точность для scientific-подобных величин: значащие цифры
+  function sig(v, n) {
+    if (v === null || v === undefined || !isFinite(v)) return '—';
+    if (v === 0) return '0';
+    var d = Math.max(0, n - 1 - Math.floor(Math.log10(Math.abs(v))));
+    return v.toFixed(Math.min(d, 20));
+  }
+  function num(s) {
+    // ввод: и точка, и запятая — десятичный разделитель; пробелы игнорируются
+    if (s === null || s === undefined) return NaN;
+    var str = String(s).replace(/\s+/g, '').replace(',', '.');
+    return str === '' ? NaN : Number(str);
+  }
+
+  // ---------- всплывающее сообщение и окно ----------
+  var toastTimer = null;
+  function toast(message, kind) {
+    var box = $('toast');
+    box.textContent = message;
+    box.className = 'toast' + (kind ? ' ' + kind : '');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { box.classList.add('hidden'); }, kind === 'err' ? 6000 : 3200);
+  }
+  function openModal(title, body, foot) {
+    $('modal-title').textContent = title;
+    clear($('modal-body')); clear($('modal-foot'));
+    append($('modal-body'), body);
+    append($('modal-foot'), foot);
+    $('backdrop').classList.remove('hidden');
+  }
+  function closeModal() { $('backdrop').classList.add('hidden'); }
+
+  // ---------- экраны ----------
+  var ORDER = ['home', 'input', 'result'];
+  function showScreen(name) {
+    S.screen = name;
+    render();
+  }
+  function render() {
+    document.documentElement.lang = S.lang;
+    document.title = t('appTitle');
+    $('app-title').textContent = t('appTitle');
+    $('app-sub').textContent = t('appSub');
+    $('foot').textContent = t('footer');
+    $('step-1').textContent = t('step1');
+    $('step-2').textContent = t('step2');
+    $('step-3').textContent = t('step3');
+    var steps = document.querySelectorAll('#steps .step'), cur = ORDER.indexOf(S.screen);
+    for (var i = 0; i < steps.length; i++) {
+      steps[i].classList.toggle('on', i === cur);
+      steps[i].classList.toggle('done', i < cur);
+    }
+    var screens = document.querySelectorAll('.screen');
+    for (var j = 0; j < screens.length; j++) screens[j].classList.toggle('on', screens[j].id === 'screen-' + S.screen);
+    var langButtons = document.querySelectorAll('.lang button');
+    for (var k = 0; k < langButtons.length; k++) langButtons[k].classList.toggle('on', langButtons[k].getAttribute('data-lang') === S.lang);
+    renderHeader();
+    if (S.screen === 'home') renderHome();
+    else if (S.screen === 'input') renderInput();
+    else renderResult();
+  }
+
+  function renderHome() {
+    var box = $('screen-home');
+    clear(box);
+    append(box, el('h2', null, t('homeTitle')), el('p', { class: 'muted' }, t('homeHint')));
+    ['11', '12', '13'].forEach(function (id) {
+      function pick() { S.scenario = id; render(); }
+      append(box, el('div', {
+        class: 'scenario' + (S.scenario === id ? ' on' : ''), role: 'button', tabindex: '0',
+        onclick: pick,
+        onkeydown: function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pick(); } }
+      },
+        el('span', { class: 'tag' }, '1.' + id[1]),
+        el('div', null,
+          el('div', { class: 'name' }, t('sc' + id)),
+          el('div', { class: 'desc' }, t('sc' + id + 'd')),
+          el('div', { class: 'need' }, t('sc' + id + 'need'))),
+        el('span', { class: 'mark' }, '✓')));
+    });
+    var next = el('button', {
+      type: 'button', class: 'btn primary', disabled: !S.scenario,
+      onclick: function () { if (S.scenario) showScreen('input'); }
+    }, t('next'));
+    if (!S.scenario) next.title = t('pickScenario');
+    append(box, el('div', { class: 'nav' }, el('span', { class: 'spacer' }), next));
+  }
+
+  function renderInput() {
+    $('input-title').textContent = t('sc' + S.scenario);
+    var body = $('input-body');
+    clear(body);
+    buildInputBody(body);
+    $('btn-input-back').textContent = t('back');
+    $('btn-input-calc').textContent = t('calc');
+  }
+
+  function renderResult() {
+    $('result-title').textContent = S.scenario ? t('sc' + S.scenario) : '';
+    var body = $('result-body');
+    clear(body);
+    clear($('result-nav'));
+    buildResultBody(body, $('result-nav'));
+  }
+
+  // ========== базы данных ==========
+  Object.assign(T.ru, {
+    dbOpen: 'База данных', dbTitle: 'База данных', dbMotors: 'Моторы', dbProps: 'Пропеллеры',
+    dbSearch: 'Поиск по производителю или модели',
+    dbShown: 'Показано {shown} из {total}',
+    dbBuiltIn: 'встроенная', dbUser: 'добавленная', dbPick: 'Выбрать', dbDelete: 'Удалить',
+    dbIncomplete: 'нет коэффициентов',
+    colVendor: 'Производитель', colModel: 'Модель', colPhi: 'φ, Wb', colRs: 'R_s, Ohm', colLd: 'L_d, H',
+    colLq: 'L_q, H', colImax: 'I макс, A', colD: 'D, м', colPitch: 'Шаг, м', colCq: 'Cq', colCt: 'Ct',
+    colJ: 'J, кг·м²', colSrc: 'Данные',
+    srcId: 'идентификация', srcLcr: 'LCR-метр', srcVendor: 'производитель', srcMeasured: 'замер',
+    srcEstimated: 'оценка', srcUser: 'вручную',
+    dbStorageOn: 'Добавленные записи сохраняются в этом браузере.',
+    dbStorageOff: 'Хранилище браузера недоступно: добавленные записи сохранятся только через файл базы.',
+    dbRemoved: 'Запись удалена.', close: 'Закрыть'
+  });
+  Object.assign(T.en, {
+    dbOpen: 'Database', dbTitle: 'Database', dbMotors: 'Motors', dbProps: 'Propellers',
+    dbSearch: 'Search by vendor or model',
+    dbShown: 'Showing {shown} of {total}',
+    dbBuiltIn: 'built-in', dbUser: 'added', dbPick: 'Select', dbDelete: 'Delete',
+    dbIncomplete: 'no coefficients',
+    colVendor: 'Vendor', colModel: 'Model', colPhi: 'φ, Wb', colRs: 'R_s, Ohm', colLd: 'L_d, H',
+    colLq: 'L_q, H', colImax: 'I max, A', colD: 'D, m', colPitch: 'Pitch, m', colCq: 'Cq', colCt: 'Ct',
+    colJ: 'J, kg·m²', colSrc: 'Data',
+    srcId: 'identification', srcLcr: 'LCR meter', srcVendor: 'vendor data', srcMeasured: 'measured',
+    srcEstimated: 'estimated', srcUser: 'entered by hand',
+    dbStorageOn: 'Added records are stored in this browser.',
+    dbStorageOff: 'Browser storage is unavailable: added records survive only through the database file.',
+    dbRemoved: 'Record deleted.', close: 'Close'
+  });
+
+  var LS_DB = 'arma_vmg_db_v1';
+  var U = { motors: [], props: [] };          // добавленные пользователем записи
+
+  function allMotors() { return A.DB.motors.concat(U.motors); }
+  function allProps() { return A.DB.props.concat(U.props); }
+  function isUser(kind, rec) {
+    return U[kind].some(function (r) { return r.id === rec.id; });
+  }
+  function loadUser() {
+    var raw = store.get(LS_DB);
+    if (!raw) return;
+    try {
+      var o = JSON.parse(raw);
+      if (o && o.format === 'arma-vmg-db') {
+        U.motors = Array.isArray(o.motors) ? o.motors : [];
+        U.props = Array.isArray(o.props) ? o.props : [];
+      }
+    } catch (e) { U.motors = []; U.props = []; }
+  }
+  function saveUser() {
+    return store.set(LS_DB, JSON.stringify({ format: 'arma-vmg-db', version: 1, motors: U.motors, props: U.props }));
+  }
+  function addUser(kind, rec) {
+    U[kind].push(rec);
+    return saveUser();
+  }
+  function removeUser(kind, id) {
+    U[kind] = U[kind].filter(function (r) { return r.id !== id; });
+    return saveUser();
+  }
+
+  // значащие цифры; очень большие и очень малые числа — в экспоненциальной записи
+  function sci(v, n) {
+    if (v === null || v === undefined || !isFinite(v)) return '—';
+    n = n || 4;
+    var a = Math.abs(v);
+    if (a !== 0 && (a < 1e-4 || a >= 1e6)) return v.toExponential(n - 1);
+    var d = Math.max(0, n - 1 - Math.floor(Math.log10(a || 1)));
+    var s = v.toFixed(d);
+    return s.indexOf('.') >= 0 ? s.replace(/0+$/, '').replace(/\.$/, '') : s;
+  }
+  function srcLabel(x) {
+    if (!x) return '—';
+    if (x === 'id') return t('srcId');
+    if (x === 'lcr') return t('srcLcr');
+    if (x === 'vendor') return t('srcVendor');
+    if (x === 'measured') return t('srcMeasured');
+    if (x === 'estimated') return t('srcEstimated');
+    if (x === 'user') return t('srcUser');
+    return String(x).indexOf('UIUC') === 0 ? 'UIUC' : String(x);
+  }
+
+  function renderHeader() {
+    $('btn-db').textContent = t('dbOpen');
+  }
+
+  function tableEl(headers, rows) {
+    return el('table', { class: 'grid' },
+      el('thead', null, el('tr', null, headers.map(function (h) { return el('th', null, h); }))),
+      el('tbody', null, rows));
+  }
+  function numCell(v, n) { return el('td', { class: 'num' }, sci(v, n)); }
+  function recordTag(kind, rec) {
+    var own = isUser(kind, rec);
+    return el('span', { class: 'tag' + (own ? ' user' : '') }, own ? t('dbUser') : t('dbBuiltIn'));
+  }
+  function actionCell(kind, rec, picker, refresh) {
+    var td = el('td', { class: 'act' });
+    if (picker) {
+      append(td, el('button', { type: 'button', class: 'btn sm',
+        onclick: function () { closeModal(); picker(rec); } }, t('dbPick')));
+    }
+    if (isUser(kind, rec)) {
+      append(td, el('button', { type: 'button', class: 'btn sm ghost',
+        onclick: function () { removeUser(kind, rec.id); refresh(); toast(t('dbRemoved')); } }, t('dbDelete')));
+    }
+    return td;
+  }
+  function motorTable(list, picker, refresh) {
+    var rows = list.map(function (m) {
+      var src = 'φ ' + srcLabel(m.flux_src) + ' · R ' + srcLabel(m.rs_src) + ' · L ' + srcLabel(m.l_src);
+      return el('tr', null,
+        el('td', null, m.vendor || '—'),
+        el('td', null, m.model || '—'),
+        numCell(m.num_poles, 3), numCell(m.kv, 4), numCell(m.flux_linkage, 3), numCell(m.resistance, 3),
+        numCell(m.induct_direct, 3), numCell(m.induct_quad, 3), numCell(m.max_current, 3),
+        el('td', null, recordTag('motors', m), el('div', { class: 'muted small' }, src)),
+        actionCell('motors', m, picker, refresh));
+    });
+    return tableEl([t('colVendor'), t('colModel'), 'p', 'Kv', t('colPhi'), t('colRs'), t('colLd'), t('colLq'),
+      t('colImax'), t('colSrc'), ''], rows);
+  }
+  function propTable(list, picker, refresh) {
+    var rows = list.map(function (p) {
+      var note = p.complete === false ? t('dbIncomplete')
+        : (p.ct ? 'Ct: ' + srcLabel(p.ct_src) : 'Ct: —') + ' · J: ' + srcLabel(p.j_src);
+      return el('tr', null,
+        el('td', null, p.vendor || '—'),
+        el('td', null, p.model || '—'),
+        numCell(p.d_m, 4), numCell(p.pitch_m, 4), numCell(p.c1, 3), numCell(p.c2, 3), numCell(p.rho_test, 3),
+        numCell(p.cq, 3), numCell(p.ct, 3), numCell(p.j_kgm2, 3),
+        el('td', null, recordTag('props', p), el('div', { class: 'muted small' }, note)),
+        actionCell('props', p, picker, refresh));
+    });
+    return tableEl([t('colVendor'), t('colModel'), t('colD'), t('colPitch'), 'c1', 'c2', 'ρ_test', t('colCq'),
+      t('colCt'), t('colJ'), t('colSrc'), ''], rows);
+  }
+
+  // окно базы: kind — 'motors' | 'props'; picker(rec) — если задан, в строках есть «Выбрать»
+  function openDb(kind, picker) {
+    var v = { kind: kind === 'props' ? 'props' : 'motors', q: '', picker: picker || null };
+    var search = el('input', { class: 'search', type: 'search', placeholder: t('dbSearch'),
+      oninput: function (e) { v.q = e.target.value; draw(); } });
+    var info = el('span', { class: 'muted small' });
+    var wrap = el('div', { class: 'table-wrap' });
+    var tabs = {};
+    function draw() {
+      Object.keys(tabs).forEach(function (k) { tabs[k].classList.toggle('on', k === v.kind); });
+      var isM = v.kind === 'motors';
+      var all = isM ? allMotors() : allProps();
+      var q = v.q.trim().toLowerCase();
+      var list = all.filter(function (r) {
+        return ((r.vendor || '') + ' ' + (r.model || '')).toLowerCase().indexOf(q) >= 0;
+      });
+      clear(wrap);
+      append(wrap, isM ? motorTable(list, v.picker, draw) : propTable(list, v.picker, draw));
+      info.textContent = t('dbShown', { shown: list.length, total: all.length });
+    }
+    tabs.motors = el('button', { type: 'button', class: 'tab', onclick: function () { v.kind = 'motors'; draw(); } }, t('dbMotors'));
+    tabs.props = el('button', { type: 'button', class: 'tab', onclick: function () { v.kind = 'props'; draw(); } }, t('dbProps'));
+    openModal(t('dbTitle'),
+      [ picker ? null : el('div', { class: 'tabs' }, tabs.motors, tabs.props),
+        el('div', { style: 'margin-bottom:10px' }, search, info),
+        wrap ],
+      [ el('span', { class: 'muted small' }, store.ok ? t('dbStorageOn') : t('dbStorageOff')),
+        el('span', { class: 'spacer' }),
+        dbFileButtons(function () { return v.kind; }, function () { openDb(v.kind, v.picker); }),
+        el('button', { type: 'button', class: 'btn', onclick: closeModal }, t('close')) ]);
+    draw();
+  }
+
+  $('btn-db').addEventListener('click', function () { openDb('motors', null); });
+  loadUser();
+
+  // ========== формы ввода ==========
+  Object.assign(T.ru, {
+    motorTitle: 'Мотор', propTitle: 'Пропеллер',
+    srcManual: 'Вручную', srcDb: 'Из базы', srcFile: 'Файл *.param',
+    originManual: 'Введено вручную', originDb: 'Из базы', originFile: 'Из файла параметров',
+    originEdited: '· изменено вручную', clearFields: 'Очистить поля',
+    fName: 'Название',
+    fPoles: 'Число полюсов ротора', fMaxCurrent: 'Максимальный ток мотора', fFlux: 'Потокосцепление',
+    fRes: 'Фазное сопротивление', fLd: 'Индуктивность, ось d', fLq: 'Индуктивность, ось q',
+    hPoles: 'Число магнитных полюсов ротора (равно числу магнитов), всегда чётное.',
+    hMaxCurrent: 'Номинальный фазный ток мотора (амплитуда). Нужен для предупреждения о превышении тока.',
+    hFlux: 'Измеряется автоматически при идентификации мотора.',
+    hRes: 'Измеряется автоматически при идентификации мотора.',
+    hLd: 'Измеряется автоматически при идентификации мотора. В расчётах не используется.',
+    hLq: 'Измеряется автоматически при идентификации мотора.',
+    motorPicked: 'Мотор из базы: {name}',
+    fD: 'Диаметр винта D', fPitch: 'Шаг винта', fC1: 'Линейный коэффициент c1', fC2: 'Квадратичный коэффициент c2',
+    fRho: 'Плотность при замере ρ_test', fCt: 'Коэффициент тяги Ct', fJ: 'Момент инерции J',
+    fRecRpm: 'Рекомендуемые обороты', fLimitRpm: 'Предельные обороты',
+    hD: 'Например, 0.381 м — винт 15 дюймов.',
+    hPitch: 'Например, 0.1397 м — шаг 5.5 дюйма.',
+    hC1: 'Момент на валу Q = c1·ω + c2·ω² (ω — рад/с). Обычно 0.',
+    hC2: 'Момент на валу Q = c1·ω + c2·ω², N·m.',
+    hRho: 'Плотность воздуха, при которой измерены коэффициенты.',
+    hCt: 'Необязательно. Без Ct тяга оценивается по теории импульсов.',
+    hJ: 'Подставляется в сценарий 1.2. У T-Motor HEP-L — оценка по массе.',
+    hRecRpm: 'Предел производителя — для предупреждений.',
+    hLimitRpm: 'Предел производителя — для предупреждений.',
+    cqNote: 'Коэффициент момента Cq = {v}',
+    propPicked: 'Пропеллер из базы: {name}',
+    propIncomplete: 'В базе нет коэффициентов для этого винта — введите c2 вручную.',
+    useProp: 'Учитывать пропеллер',
+    hUseProp: 'С пропеллером считаются момент и тяга винта при заданной скорости.',
+    sc11Title: 'Привод и нагрузка', sc12Title: 'Контур скорости и нагрузка', sc13Title: 'Цель и условия',
+    fFutil: 'Использование напряжения VSI', hFutil: 'Для контроллеров Arma принимается равным 0.94.',
+    fEta: 'Суммарный КПД привода', hEta: 'Мощность источника: P_dc = P_mech / η.',
+    fRpm: 'Скорость вала', hRpm: 'Максимальная скорость вращения вала.',
+    loadTitle: 'Нагрузка при этой скорости',
+    loadProp: 'Пропеллер', hLoadProp: 'Нагрузка — сам винт: момент на валу берётся из модели пропеллера при заданной скорости.',
+    hRpmProp: 'Оставьте пустым и задайте желаемую тягу — тогда скорость и момент найдутся по тяге.',
+    hThrustPoint: 'Без заданной скорости рабочая точка находится по этой тяге; с заданной скоростью расчётная тяга сравнивается с ней.',
+    byPropNote: 'Момент найден по модели пропеллера: τ = Q(ω).',
+    byThrustNote: 'Рабочая точка найдена по желаемой тяге: скорость и момент взяты из модели пропеллера.',
+    loadTorque: 'Момент τ', loadPower: 'Мощность P_mech', hLoad: 'Механическая мощность на валу: P_mech = ω·τ.',
+    fThrust: 'Желаемая тяга', hThrust: 'Расчётная тяга винта при этой скорости сравнивается с желаемой.',
+    fFpwm: 'Частота ШИМ', hFpwm: 'Оставьте по умолчанию, если не уверены.',
+    fJ12: 'Момент инерции нагрузки', hJ12: 'Момент инерции винта. Подставляется из базы пропеллеров.',
+    fCq: 'Коэффициент момента Cq', hCq: 'Момент винта: Q = Cq·ρ·D⁵·n².',
+    fD12: 'Диаметр винта D', hD12: 'Диаметр винта в метрах.',
+    fGear: 'Передаточное число R',
+    hGear: '1 — прямая передача; меньше 1, если мотор делает больше одного оборота на оборот вентилятора.',
+    fRhoWork: 'Плотность воздуха ρ', hRhoWork: 'Рабочая плотность воздуха.',
+    fDelta: 'Демпфирование δ', hDelta: 'Меньше — быстрее реакция, больше — меньше шума. В примере листа — 7000.',
+    fTs: 'Множитель фильтра ts', hTs: 'Постоянная времени фильтра скорости. Для Telega v0.x — 4.',
+    targetTitle: 'Цель',
+    tkThrust: 'Тяга', tkPower: 'Мощность', tkCurrent: 'Ток', tkVoltage: 'Напряжение',
+    fTarget: 'Значение цели',
+    hTarget: 'Для тяги, мощности и тока находится рабочая точка с выбранным винтом. Для напряжения — максимальная точка при этом напряжении.',
+    fUdc: 'Напряжение питания', hUdc: 'Проверка: не требуется ли мотору большее напряжение, чем даёт источник.',
+    unitRpm: 'об/мин', unitKg: 'кг', unitW: 'Вт', unitA: 'А', unitV: 'В',
+    unitKgm2: 'кг·м²', unitKgm3: 'кг/м³', unitHz: 'Гц',
+    fillField: 'Заполните поле «{name}».',
+    badNumber: 'В поле «{name}» должно быть число.',
+    badPositive: 'Поле «{name}» должно быть больше нуля.',
+    badInt: 'Поле «{name}» должно быть целым числом.',
+    badEven: 'Число полюсов ротора всегда чётное.',
+    badMax1: 'Поле «{name}» не должно превышать 1.',
+    saveMotor: 'Сохранить мотор в базу', saveProp: 'Сохранить пропеллер в базу'
+  });
+  Object.assign(T.en, {
+    motorTitle: 'Motor', propTitle: 'Propeller',
+    srcManual: 'Manual', srcDb: 'From database', srcFile: '*.param file',
+    originManual: 'Entered manually', originDb: 'From database', originFile: 'From parameter file',
+    originEdited: '· edited by hand', clearFields: 'Clear fields',
+    fName: 'Name',
+    fPoles: 'Rotor pole count', fMaxCurrent: 'Motor maximum current', fFlux: 'Flux linkage',
+    fRes: 'Phase resistance', fLd: 'Inductance, d axis', fLq: 'Inductance, q axis',
+    hPoles: 'Number of rotor magnets (magnetic poles); always even.',
+    hMaxCurrent: 'Rated phase current of the motor (amplitude). Used for the over-current warning.',
+    hFlux: 'Measured automatically by motor identification.',
+    hRes: 'Measured automatically by motor identification.',
+    hLd: 'Measured automatically by motor identification. Not used in calculations.',
+    hLq: 'Measured automatically by motor identification.',
+    motorPicked: 'Motor from database: {name}',
+    fD: 'Propeller diameter D', fPitch: 'Propeller pitch', fC1: 'Linear coefficient c1', fC2: 'Quadratic coefficient c2',
+    fRho: 'Air density at test ρ_test', fCt: 'Thrust coefficient Ct', fJ: 'Moment of inertia J',
+    fRecRpm: 'Recommended RPM', fLimitRpm: 'Limit RPM',
+    hD: 'For example, 0.381 m is a 15-inch propeller.',
+    hPitch: 'For example, 0.1397 m is a 5.5-inch pitch.',
+    hC1: 'Shaft torque Q = c1·ω + c2·ω² (ω in rad/s). Usually 0.',
+    hC2: 'Shaft torque Q = c1·ω + c2·ω², N·m.',
+    hRho: 'Air density at which the coefficients were measured.',
+    hCt: 'Optional. Without Ct the thrust is estimated by momentum theory.',
+    hJ: 'Fed into scenario 1.2. For T-Motor HEP-L it is an estimate from mass.',
+    hRecRpm: 'Manufacturer limit, used for warnings.',
+    hLimitRpm: 'Manufacturer limit, used for warnings.',
+    cqNote: 'Torque coefficient Cq = {v}',
+    propPicked: 'Propeller from database: {name}',
+    propIncomplete: 'The database has no coefficients for this propeller — enter c2 manually.',
+    useProp: 'Include propeller',
+    hUseProp: 'With a propeller, its torque and thrust at the given speed are calculated.',
+    sc11Title: 'Drive and load', sc12Title: 'Speed loop and load', sc13Title: 'Target and conditions',
+    fFutil: 'VSI voltage utilization', hFutil: 'For Arma controllers it is taken as 0.94.',
+    fEta: 'Total drive efficiency', hEta: 'Supply power: P_dc = P_mech / η.',
+    fRpm: 'Shaft speed', hRpm: 'Maximum shaft speed.',
+    loadTitle: 'Load at this speed',
+    loadProp: 'Propeller', hLoadProp: 'The load is the propeller itself: the shaft torque comes from the propeller model at the given speed.',
+    hRpmProp: 'Leave empty and set the desired thrust — the speed and torque are then found from the thrust.',
+    hThrustPoint: 'Without a given speed the operating point is found from this thrust; with a given speed the calculated thrust is compared with it.',
+    byPropNote: 'Torque is derived from the propeller model: τ = Q(ω).',
+    byThrustNote: 'The operating point is found from the desired thrust: speed and torque come from the propeller model.',
+    loadTorque: 'Torque τ', loadPower: 'Power P_mech', hLoad: 'Mechanical power at the shaft: P_mech = ω·τ.',
+    fThrust: 'Desired thrust', hThrust: 'The calculated propeller thrust at this speed is compared with the desired one.',
+    fFpwm: 'PWM frequency', hFpwm: 'Keep the default if unsure.',
+    fJ12: 'Load moment of inertia', hJ12: 'Propeller inertia. Fed from the propeller database.',
+    fCq: 'Torque coefficient Cq', hCq: 'Propeller torque: Q = Cq·ρ·D⁵·n².',
+    fD12: 'Propeller diameter D', hD12: 'Propeller diameter in metres.',
+    fGear: 'Gear ratio R',
+    hGear: '1 is direct drive; below 1 if the motor makes more than one turn per fan turn.',
+    fRhoWork: 'Air density ρ', hRhoWork: 'Operating air density.',
+    fDelta: 'Damping δ', hDelta: 'Lower is faster, higher is quieter. The sheet example uses 7000.',
+    fTs: 'Filter multiplier ts', hTs: 'Speed filter time constant multiplier. For Telega v0.x it is 4.',
+    targetTitle: 'Target',
+    tkThrust: 'Thrust', tkPower: 'Power', tkCurrent: 'Current', tkVoltage: 'Voltage',
+    fTarget: 'Target value',
+    hTarget: 'For thrust, power and current the operating point with the chosen propeller is found. For voltage, the maximum point at that voltage.',
+    fUdc: 'Supply voltage', hUdc: 'Check: whether the motor needs more voltage than the supply provides.',
+    unitRpm: 'RPM', unitKg: 'kg', unitW: 'W', unitA: 'A', unitV: 'V',
+    unitKgm2: 'kg·m²', unitKgm3: 'kg/m³', unitHz: 'Hz',
+    fillField: 'Fill in the field “{name}”.',
+    badNumber: 'The field “{name}” must be a number.',
+    badPositive: 'The field “{name}” must be greater than zero.',
+    badInt: 'The field “{name}” must be an integer.',
+    badEven: 'The rotor pole count is always even.',
+    badMax1: 'The field “{name}” must not exceed 1.',
+    saveMotor: 'Save motor to database', saveProp: 'Save propeller to database'
+  });
+
+  function emptyMotor() {
+    return { source: 'manual', edited: false, id: null, vendor: '', model: '', fileName: '',
+      name: '', num_poles: '', max_current: '', flux_linkage: '', resistance: '', induct_direct: '', induct_quad: '' };
+  }
+  function emptyProp() {
+    return { source: 'manual', edited: false, id: null, vendor: '', model: '', complete: true,
+      name: '', d_m: '', pitch_m: '', c1: '', c2: '', rho_test: '1.2', ct: '', j_kgm2: '', rec_max_rpm: '', limit_rpm: '' };
+  }
+  function str(v) { return v === null || v === undefined ? '' : String(v); }
+  S.motor = emptyMotor();
+  S.prop = emptyProp();
+  S.useProp = false;
+  S.useProp12 = true;       // в 1.2 пропеллер — источник J, Cq и D
+  S.in11 = { fUtil: '0.94', eta: '0.83', rpm: '', loadKind: 'torque', tau: '', power: '', thrust: '' };
+  S.in12 = { fPwm: '32000', J: '', cq: '', D: '', gear: '1', rho: '1.2', delta: '7000', ts: '4' };
+  S.in13 = { targetKind: 'thrust', target: '', udc: '', fUtil: '0.94', eta: '0.83' };
+  S.values = null;
+
+  function getAt(o, parts) { for (var i = 0; i < parts.length; i++) o = o[parts[i]]; return o; }
+  function setField(path, value) {
+    var parts = path.split('.'), o = S, i;
+    for (i = 0; i < parts.length - 1; i++) o = o[parts[i]];
+    o[parts[parts.length - 1]] = value;
+    if ((parts[0] === 'motor' || parts[0] === 'prop') && S[parts[0]].source !== 'manual') {
+      S[parts[0]].edited = true;
+      updateOrigin(parts[0]);
+    }
+  }
+  function originText(kind) {
+    var o = S[kind], s;
+    if (o.source === 'db') s = t('originDb') + (o.vendor || o.model ? ': ' + (o.vendor + ' ' + o.model).trim() : '');
+    else if (o.source === 'file') s = t('originFile') + (o.fileName ? ': ' + o.fileName : '');
+    else s = t('originManual');
+    return o.edited && o.source !== 'manual' ? s + ' ' + t('originEdited') : s;
+  }
+  function updateOrigin(kind) {
+    var n = document.querySelector('[data-origin="' + kind + '"]');
+    if (n) n.textContent = originText(kind);
+  }
+
+  function seg(items) {                       // items: [[on, label, onclick]]
+    return el('div', { class: 'seg' }, items.map(function (it) {
+      return el('button', { type: 'button', class: it[0] ? 'on' : '', onclick: it[2] }, it[1]);
+    }));
+  }
+  function radios(name, options, current, onchange) {
+    return el('div', { class: 'radio-row' }, options.map(function (o) {
+      return el('label', null, el('input', { type: 'radio', name: name, value: o[0], checked: o[0] === current,
+        onchange: function (e) { onchange(e.target.value); } }), o[1]);
+    }));
+  }
+  // поле ввода: path — путь в состоянии ('motor.num_poles'), param — имя параметра прошивки
+  function field(path, label, unit, param, hint, opt) {
+    opt = opt || {};
+    var input = el('input', { type: 'text', value: getAt(S, path.split('.')), 'data-field': path, autocomplete: 'off',
+      oninput: function (e) {
+        setField(path, e.target.value);
+        input.classList.remove('err');
+        if (opt.oninput) opt.oninput();
+      } });
+    return el('div', { class: 'field' + (opt.wide ? ' wide' : '') },
+      el('label', null, label + (unit ? ', ' + unit : ''), param ? ' ' : null, param ? el('code', null, param) : null),
+      input, hint ? el('div', { class: 'hint' }, hint) : null);
+  }
+
+  function cqOf(q) {
+    var D = num(q.d_m), c2 = num(q.c2), rho = num(q.rho_test);
+    return isFinite(D) && isFinite(c2) && isFinite(rho) && D > 0 && rho > 0 ? 4 * Math.PI * Math.PI * c2 / (rho * Math.pow(D, 5)) : NaN;
+  }
+  function cqText() {
+    var cq = cqOf(S.prop);
+    return isNaN(cq) ? '' : t('cqNote', { v: sci(cq, 4) });
+  }
+  function updateCq() {
+    var n = document.querySelector('[data-cq]');
+    if (n) n.textContent = cqText();
+  }
+  function prec(v) { return String(Number(Number(v).toPrecision(6))); }
+  // число из базы -> текст поля: 6 значащих цифр
+  function nstr(v) { return v === null || v === undefined || v === '' ? '' : prec(v); }
+
+  function pickMotor(rec) {
+    S.motor = { source: 'db', edited: false, id: rec.id, vendor: rec.vendor || '', model: rec.model || '', fileName: '',
+      name: (rec.vendor + ' ' + rec.model).trim(),
+      num_poles: nstr(rec.num_poles), max_current: nstr(rec.max_current), flux_linkage: nstr(rec.flux_linkage),
+      resistance: nstr(rec.resistance), induct_direct: nstr(rec.induct_direct), induct_quad: nstr(rec.induct_quad) };
+    render();
+    toast(t('motorPicked', { name: S.motor.name }));
+  }
+  function pickProp(rec) {
+    S.prop = { source: 'db', edited: false, id: rec.id, vendor: rec.vendor || '', model: rec.model || '',
+      complete: rec.complete !== false, name: (rec.vendor + ' ' + rec.model).trim(),
+      d_m: nstr(rec.d_m), pitch_m: nstr(rec.pitch_m), c1: nstr(rec.c1), c2: nstr(rec.c2),
+      rho_test: nstr(rec.rho_test) || '1.2', ct: nstr(rec.ct), j_kgm2: nstr(rec.j_kgm2),
+      rec_max_rpm: nstr(rec.rec_max_rpm), limit_rpm: nstr(rec.limit_rpm) };
+    S.useProp = true;
+    S.useProp12 = true;
+    applyPropTo12();
+    // в 1.1 выбранный винт становится нагрузкой, если момент ещё не введён
+    if (S.scenario === '11' && S.in11.loadKind === 'torque' && String(S.in11.tau).trim() === '') S.in11.loadKind = 'prop';
+    render();
+    toast(t('propPicked', { name: S.prop.name }));
+  }
+  // J, Cq и D пропеллера -> в поля сценария 1.2
+  function applyPropTo12() {
+    var p = S.prop, cq = cqOf(p), D = num(p.d_m), J = num(p.j_kgm2);
+    if (!isNaN(cq)) S.in12.cq = prec(cq);
+    if (isFinite(D) && D > 0) S.in12.D = prec(D);
+    if (isFinite(J) && J > 0) S.in12.J = prec(J);
+  }
+  // правка коэффициентов пропеллера: обновляет заметку о Cq, а в 1.2 — ещё и поля J, Cq, D (без перерисовки)
+  function propEdited() {
+    updateCq();
+    if (S.scenario !== '12') return;
+    applyPropTo12();
+    [['in12.J', S.in12.J], ['in12.cq', S.in12.cq], ['in12.D', S.in12.D]].forEach(function (p) {
+      var n = document.querySelector('#input-body [data-field="' + p[0] + '"]');
+      if (n) n.value = p[1];
+    });
+  }
+
+  function motorCard() {
+    var m = S.motor;
+    return el('div', { class: 'card' },
+      el('div', { class: 'block-head' },
+        el('h3', null, t('motorTitle')),
+        el('span', { class: 'origin', 'data-origin': 'motor' }, originText('motor')),
+        el('span', { class: 'spacer' }),
+        seg([
+          [m.source === 'manual', t('srcManual'), function () { m.source = 'manual'; render(); }],
+          [m.source === 'db', t('srcDb'), function () { openDb('motors', pickMotor); }],
+          [m.source === 'file', t('srcFile'), importParamFile],
+        ])),
+      el('div', { class: 'fields' },
+        field('motor.name', t('fName'), '', '', '', { wide: true }),
+        field('motor.num_poles', t('fPoles'), '', 'm.num_poles', t('hPoles')),
+        field('motor.max_current', t('fMaxCurrent'), t('unitA'), 'm.max_current', t('hMaxCurrent')),
+        field('motor.flux_linkage', t('fFlux'), 'Wb', 'm.flux_linkage', t('hFlux')),
+        field('motor.resistance', t('fRes'), 'Ohm', 'm.resistance', t('hRes')),
+        field('motor.induct_direct', t('fLd'), 'H', 'm.induct_direct', t('hLd')),
+        field('motor.induct_quad', t('fLq'), 'H', 'm.induct_quadrat', t('hLq'))),
+      el('div', { class: 'tools' },
+        el('button', { type: 'button', class: 'btn sm', onclick: saveMotorToDb }, t('saveMotor')),
+        el('button', { type: 'button', class: 'btn sm ghost', onclick: function () {
+          if (S.motor.source === 'file') { S.paramSet = null; S.paramName = ''; }   // начали заново — загруженный набор больше не основа экспорта
+          S.motor = emptyMotor();
+          render();
+        } }, t('clearFields'))));
+  }
+
+  function propCard() {
+    var p = S.prop, onCq = propEdited;
+    return el('div', { class: 'card' },
+      el('div', { class: 'block-head' },
+        el('h3', null, t('propTitle')),
+        el('span', { class: 'origin', 'data-origin': 'prop' }, originText('prop')),
+        el('span', { class: 'spacer' }),
+        seg([
+          [p.source === 'manual', t('srcManual'), function () { p.source = 'manual'; render(); }],
+          [p.source === 'db', t('srcDb'), function () { openDb('props', pickProp); }]
+        ])),
+      el('div', { class: 'fields' },
+        field('prop.name', t('fName'), '', '', '', { wide: true }),
+        field('prop.d_m', t('fD'), t('unitM'), '', t('hD'), { oninput: onCq }),
+        field('prop.pitch_m', t('fPitch'), t('unitM'), '', t('hPitch')),
+        field('prop.c1', t('fC1'), 'N·m·s/rad', '', t('hC1'), { oninput: onCq }),
+        field('prop.c2', t('fC2'), 'N·m·s²/rad²', '', t('hC2'), { oninput: onCq }),
+        field('prop.rho_test', t('fRho'), t('unitKgm3'), '', t('hRho'), { oninput: onCq }),
+        field('prop.ct', t('fCt'), '', '', t('hCt')),
+        field('prop.j_kgm2', t('fJ'), t('unitKgm2'), '', t('hJ'), { oninput: onCq }),
+        field('prop.rec_max_rpm', t('fRecRpm'), t('unitRpm'), '', t('hRecRpm')),
+        field('prop.limit_rpm', t('fLimitRpm'), t('unitRpm'), '', t('hLimitRpm'))),
+      el('div', { class: 'note', 'data-cq': '1' }, cqText()),
+      p.complete === false ? el('div', { class: 'note warn' }, t('propIncomplete')) : null,
+      el('div', { class: 'tools' },
+        el('button', { type: 'button', class: 'btn sm', onclick: savePropToDb }, t('saveProp')),
+        el('button', { type: 'button', class: 'btn sm ghost', onclick: function () { S.prop = emptyProp(); render(); } }, t('clearFields'))));
+  }
+
+  function targetUnit() {
+    return unitOfKind(S.in13.targetKind);
+  }
+  function scenarioCard() {
+    var sc = S.scenario, box;
+    if (sc === '11') {
+      var a = S.in11, byPower = a.loadKind === 'power', byProp = a.loadKind === 'prop';
+      var loads = [['torque', t('loadTorque') + ', N·m'], ['power', t('loadPower') + ', ' + t('unitW')]];
+      if (S.useProp) loads.push(['prop', t('loadProp')]);          // нагрузка — сам винт: τ = Q(ω)
+      box = el('div', { class: 'fields' },
+        field('in11.fUtil', t('fFutil'), '', '', t('hFutil')),
+        field('in11.eta', t('fEta'), '', '', t('hEta')),
+        field('in11.rpm', t('fRpm'), t('unitRpm'), '', byProp ? t('hRpmProp') : t('hRpm')),
+        byPower ? field('in11.power', t('loadPower'), t('unitW'), '', t('hLoad')) : null,
+        byProp ? null : field('in11.tau', t('loadTorque'), 'N·m', '', t('hLoad')),
+        el('div', { class: 'field wide' }, el('label', null, t('loadTitle')),
+          radios('loadKind', loads, a.loadKind, function (v) { a.loadKind = v; render(); }),
+          byProp ? el('div', { class: 'hint' }, t('hLoadProp')) : null),
+        S.useProp ? field('in11.thrust', t('fThrust'), t('unitKg'), '', byProp ? t('hThrustPoint') : t('hThrust')) : null);
+    } else if (sc === '12') {
+      box = el('div', { class: 'fields' },
+        field('in12.fPwm', t('fFpwm'), t('unitHz'), 'vsi.pwm_freq', t('hFpwm')),
+        field('in12.J', t('fJ12'), t('unitKgm2'), '', t('hJ12')),
+        field('in12.cq', t('fCq'), '', '', t('hCq')),
+        field('in12.D', t('fD12'), t('unitM'), '', t('hD12')),
+        field('in12.gear', t('fGear'), '', '', t('hGear')),
+        field('in12.rho', t('fRhoWork'), t('unitKgm3'), '', t('hRhoWork')),
+        field('in12.delta', t('fDelta'), '', '', t('hDelta')),
+        field('in12.ts', t('fTs'), '', '', t('hTs')));
+    } else {
+      var c = S.in13;
+      box = el('div', { class: 'fields' },
+        el('div', { class: 'field wide' }, el('label', null, t('targetTitle')),
+          radios('targetKind', [['thrust', t('tkThrust') + ', ' + t('unitKg')], ['power', t('tkPower') + ', ' + t('unitW')],
+            ['current', t('tkCurrent') + ', ' + t('unitA')], ['voltage', t('tkVoltage') + ', ' + t('unitV')]], c.targetKind,
+            function (v) { c.targetKind = v; render(); })),
+        field('in13.target', t('fTarget'), targetUnit(), '', t('hTarget'), { wide: true }),
+        c.targetKind === 'voltage' ? null : field('in13.udc', t('fUdc'), t('unitV'), '', t('hUdc')),
+        field('in13.fUtil', t('fFutil'), '', '', t('hFutil')),
+        field('in13.eta', t('fEta'), '', '', t('hEta')));
+    }
+    return el('div', { class: 'card' },
+      el('h3', null, t('sc' + sc + 'Title')), box,
+      sc !== '13' ? el('div', { class: 'tools' },
+        el('label', { class: 'check' },
+          el('input', { type: 'checkbox', checked: sc === '11' ? S.useProp : S.useProp12, onchange: function (e) {
+            if (sc === '11') S.useProp = e.target.checked; else S.useProp12 = e.target.checked;
+            render();
+          } }),
+          t('useProp')), el('span', { class: 'hint' }, t(sc === '11' ? 'hUseProp' : 'hUseProp12'))) : null);
+  }
+
+  function buildInputBody(body) {
+    var withProp = S.scenario === '11' ? S.useProp : S.scenario === '12' ? S.useProp12 : true;   // в 1.3 пропеллер обязателен
+    if (S.scenario === '11' && !withProp && S.in11.loadKind === 'prop') S.in11.loadKind = 'torque';   // без винта нагрузка — момент
+    if (S.scenario === '13') append(body, selectionNote()); else append(body, motorCard());   // в 1.3 моторы — из базы
+    if (withProp) append(body, propCard());
+    append(body, scenarioCard());
+  }
+
+  // ---------- проверка перед расчётом ----------
+  function need(p, obj, key, path, labelKey, o) {
+    o = o || {};
+    var raw = obj[key], v = num(raw), name = t(labelKey);
+    if (String(raw).trim() === '') p.push({ key: path, msg: t('fillField', { name: name }) });
+    else if (isNaN(v)) p.push({ key: path, msg: t('badNumber', { name: name }) });
+    else if (o.pos && v <= 0) p.push({ key: path, msg: t('badPositive', { name: name }) });
+    else if (o.int && v !== Math.round(v)) p.push({ key: path, msg: t('badInt', { name: name }) });
+    else if (o.max1 && v > 1) p.push({ key: path, msg: t('badMax1', { name: name }) });
+    return v;
+  }
+  function opt(obj, key) {
+    var v = num(obj[key]);
+    return String(obj[key]).trim() === '' || isNaN(v) ? null : v;
+  }
+  // собирает числовые значения всех обязательных полей; problems — что не заполнено
+  function collectInputs() {
+    var p = [], v = { motor: {} }, m = S.motor, sc = S.scenario, q, a, c, byThrust;
+    v.motor.name = m.name;
+    if (sc !== '13') {                          // в 1.3 моторы берутся из базы — блок мотора не проверяется
+      v.motor.num_poles = need(p, m, 'num_poles', 'motor.num_poles', 'fPoles', { pos: true, int: true });
+      v.motor.flux_linkage = need(p, m, 'flux_linkage', 'motor.flux_linkage', 'fFlux', { pos: true });
+      v.motor.resistance = need(p, m, 'resistance', 'motor.resistance', 'fRes', { pos: true });
+      v.motor.induct_quad = need(p, m, 'induct_quad', 'motor.induct_quad', 'fLq', { pos: true });
+      v.motor.induct_direct = opt(m, 'induct_direct');
+      v.motor.max_current = opt(m, 'max_current');
+      if (isFinite(v.motor.num_poles) && v.motor.num_poles % 2 !== 0) p.push({ key: 'motor.num_poles', msg: t('badEven') });
+    }
+    if (sc === '12') {                          // в 1.2 J, Cq и D берутся из полей сценария — пропеллер не обязателен
+      if (S.useProp12) v.prop = { name: S.prop.name };
+    } else if (S.useProp || sc === '13') {
+      q = S.prop;
+      v.prop = { name: q.name };
+      v.prop.d_m = need(p, q, 'd_m', 'prop.d_m', 'fD', { pos: true });
+      v.prop.c2 = need(p, q, 'c2', 'prop.c2', 'fC2', { pos: true });
+      v.prop.c1 = opt(q, 'c1') || 0;
+      v.prop.rho_test = need(p, q, 'rho_test', 'prop.rho_test', 'fRho', { pos: true });
+      v.prop.ct = opt(q, 'ct');
+      v.prop.j_kgm2 = opt(q, 'j_kgm2');
+      v.prop.rec_max_rpm = opt(q, 'rec_max_rpm');
+      v.prop.limit_rpm = opt(q, 'limit_rpm');
+    }
+    if (sc === '11') {
+      a = S.in11;
+      // с пропеллером в качестве нагрузки скорость можно не указывать — рабочая точка найдётся по желаемой тяге
+      byThrust = a.loadKind === 'prop' && opt(a, 'thrust') !== null && String(a.rpm).trim() === '';
+      v.in = { loadKind: a.loadKind, thrust: opt(a, 'thrust'), byThrust: byThrust,
+        fUtil: need(p, a, 'fUtil', 'in11.fUtil', 'fFutil', { pos: true, max1: true }),
+        eta: need(p, a, 'eta', 'in11.eta', 'fEta', { pos: true, max1: true }),
+        rpm: byThrust ? null : need(p, a, 'rpm', 'in11.rpm', 'fRpm', { pos: true }) };
+      if (a.loadKind === 'power') v.in.power = need(p, a, 'power', 'in11.power', 'loadPower', { pos: true });
+      else if (a.loadKind === 'torque') v.in.tau = need(p, a, 'tau', 'in11.tau', 'loadTorque', { pos: true });   // 'prop': τ = Q(ω)
+    } else if (sc === '12') {
+      a = S.in12;
+      v.in = {
+        fPwm: need(p, a, 'fPwm', 'in12.fPwm', 'fFpwm', { pos: true }),
+        J: need(p, a, 'J', 'in12.J', 'fJ12', { pos: true }),
+        cq: need(p, a, 'cq', 'in12.cq', 'fCq', { pos: true }),
+        D: need(p, a, 'D', 'in12.D', 'fD12', { pos: true }),
+        gear: need(p, a, 'gear', 'in12.gear', 'fGear', { pos: true }),
+        rho: need(p, a, 'rho', 'in12.rho', 'fRhoWork', { pos: true }),
+        delta: need(p, a, 'delta', 'in12.delta', 'fDelta', { pos: true }),
+        ts: need(p, a, 'ts', 'in12.ts', 'fTs', { pos: true }) };
+    } else {
+      c = S.in13;
+      v.in = { targetKind: c.targetKind,
+        target: need(p, c, 'target', 'in13.target', 'fTarget', { pos: true }),
+        udc: c.targetKind === 'voltage' ? null : need(p, c, 'udc', 'in13.udc', 'fUdc', { pos: true }),
+        fUtil: need(p, c, 'fUtil', 'in13.fUtil', 'fFutil', { pos: true, max1: true }),
+        eta: need(p, c, 'eta', 'in13.eta', 'fEta', { pos: true, max1: true }) };
+    }
+    return { ok: p.length === 0, problems: p, values: v };
+  }
+  function showProblems(problems) {
+    var inputs = document.querySelectorAll('#input-body input[data-field]'), i;
+    for (i = 0; i < inputs.length; i++) inputs[i].classList.remove('err');
+    problems.forEach(function (pr) {
+      var inp = document.querySelector('#input-body [data-field="' + pr.key + '"]');
+      if (inp) inp.classList.add('err');
+    });
+    var first = document.querySelector('#input-body input.err');
+    if (first) first.focus();
+    toast(problems.map(function (pr) { return pr.msg; }).join(' '), 'err');
+  }
+  function calculate() {
+    var c = collectInputs();
+    if (!c.ok) { showProblems(c.problems); return; }
+    S.values = c.values;
+    showScreen('result');
+  }
+
+  // ========== расчёт и экран результатов ==========
+  Object.assign(T.ru, {
+    resInputs: 'Исходные данные', resTitle: 'Результаты',
+    gMotor: 'Постоянные мотора', gLoad: 'Нагрузка', gAc: 'Переменный ток (фазы)',
+    gDc: 'Постоянный ток (цепь питания)', gRef: 'Справочно',
+    lKvRpm: 'Постоянная скорости', lKvRad: 'Постоянная скорости', lKt: 'Постоянная момента',
+    lOmega: 'Угловая скорость', lRpm: 'Скорость вала', lTau: 'Момент', lPmech: 'Механическая мощность',
+    lFe: 'Электрическая частота', lIphase: 'Амплитуда фазного тока', lIrms: 'Действующий фазный ток',
+    lUd: 'Напряжение по оси d', lUq: 'Напряжение по оси q', lUphase: 'Амплитуда фазного напряжения',
+    lUdc: 'Требуемое напряжение питания', lPdc: 'Мощность источника питания', lIdc: 'Ток источника питания',
+    lWe: 'Электрическая угловая скорость',
+    hWe: 'Электрическая угловая скорость при заданных оборотах. Параметр m.max_eangvel должен быть не меньше.',
+    pQ: 'Момент на валу', pThrust: 'Тяга винта', pThrustWant: 'Желаемая тяга',
+    estTag: 'оценка', estHint: 'Ct неизвестен — тяга оценена по теории импульсов (FM = 0.65).',
+    warnTitle: 'Предупреждения',
+    wCurrent: 'Амплитуда фазного тока {v} А превышает максимальный ток мотора {max} А (m.max_current).',
+    wFreq: 'Электрическая частота {v} Гц выше 1400 Гц: растут потери в железе, возможна нестабильность бездатчикового управления.',
+    wThrust: 'Тяга винта {v} кг меньше желаемой {want} кг.',
+    wRpmRec: 'Обороты {v} выше рекомендуемых для этого винта ({max}).',
+    wRpmLimit: 'Обороты {v} выше предельных для этого винта ({max}).',
+    wMaxEangvel: 'В загруженных параметрах m.max_eangvel = {v} erad/s меньше необходимой электрической угловой скорости ω_e = {we} erad/s: мотор не наберёт заданные обороты. При экспорте значение будет увеличено до ω_e.',
+    byPowerNote: 'Момент найден по заданной мощности: τ = P_mech / ω.',
+    save: 'Сохранить', exportParam: 'Экспорт *.param',
+    unitRps: 'рад/с', unitVps: 'рад/(В·с)', unitKv: 'об/мин/В',
+    refPropNote: 'Момент задан вручную, токи посчитаны по нему; момент и тяга винта при этой скорости — справочно.'
+  });
+  Object.assign(T.en, {
+    resInputs: 'Input data', resTitle: 'Results',
+    gMotor: 'Motor constants', gLoad: 'Load', gAc: 'AC link (phases)',
+    gDc: 'DC link (supply)', gRef: 'For reference',
+    lKvRpm: 'Velocity constant', lKvRad: 'Velocity constant', lKt: 'Torque constant',
+    lOmega: 'Angular velocity', lRpm: 'Shaft speed', lTau: 'Torque', lPmech: 'Mechanical power',
+    lFe: 'Electrical frequency', lIphase: 'Phase current amplitude', lIrms: 'Phase current RMS',
+    lUd: 'Direct axis voltage', lUq: 'Quadrature axis voltage', lUphase: 'Phase voltage amplitude',
+    lUdc: 'Required DC link voltage', lPdc: 'DC link power', lIdc: 'DC link current',
+    lWe: 'Electrical angular velocity',
+    hWe: 'Electrical angular velocity at the given speed. The parameter m.max_eangvel must not be lower.',
+    pQ: 'Shaft torque', pThrust: 'Propeller thrust', pThrustWant: 'Desired thrust',
+    estTag: 'estimate', estHint: 'Ct is unknown — the thrust is estimated by momentum theory (FM = 0.65).',
+    warnTitle: 'Warnings',
+    wCurrent: 'Phase current amplitude {v} A exceeds the motor maximum current {max} A (m.max_current).',
+    wFreq: 'Electrical frequency {v} Hz is above 1400 Hz: iron losses grow, sensorless control may become unstable.',
+    wThrust: 'Propeller thrust {v} kg is below the desired {want} kg.',
+    wRpmRec: 'Speed {v} RPM is above the recommended maximum for this propeller ({max} RPM).',
+    wRpmLimit: 'Speed {v} RPM is above the limit for this propeller ({max} RPM).',
+    wMaxEangvel: 'In the loaded parameters m.max_eangvel = {v} erad/s is below the required electrical angular velocity ω_e = {we} erad/s: the motor will not reach the target speed. Export raises the value to ω_e.',
+    byPowerNote: 'Torque is derived from the given power: τ = P_mech / ω.',
+    save: 'Save', exportParam: 'Export *.param',
+    unitRps: 'rad/s', unitVps: 'rad/(V·s)', unitKv: 'RPM/V',
+    refPropNote: 'The torque is entered by hand and the currents follow it; the propeller torque and thrust at this speed are for reference.'
+  });
+
+  function runScenario(v) {
+    if (S.scenario === '11') return run11(v);
+    if (S.scenario === '12') return run12(v);
+    return run13(v);
+  }
+
+  function run11(v) {
+    var m = v.motor, a = v.in, D = A.DEFAULTS;
+    // без заданной скорости рабочая точка находится по желаемой тяге (нагрузка — пропеллер)
+    var omega = a.rpm === null ? A.prop.omegaForThrust(v.prop, a.thrust) : a.rpm * 2 * Math.PI / 60;
+    var tau = a.loadKind === 'power' ? a.power / omega : a.loadKind === 'prop' ? A.prop.at(v.prop, omega).torque : a.tau;
+    var r = A.solve11(m, omega, tau, { fUtil: a.fUtil, eta: a.eta });
+    var o = { kind: '11', r: r, motorName: m.name, tau: tau, loadKind: a.loadKind, byThrust: a.byThrust, fUtil: a.fUtil, eta: a.eta,
+      maxCurrent: m.max_current, warnings: [], prop: null, thrustWant: a.thrust };
+    function warn(key, vars) { o.warnings.push({ key: key, text: t(key, vars) }); }
+    if (m.max_current !== null && r.iq > m.max_current) warn('wCurrent', { v: fmt(r.iq, 1), max: fmt(m.max_current, 1) });
+    if (r.fe > D.feWarn) warn('wFreq', { v: fmt(r.fe, 0) });
+    if (S.paramSet) {
+      var me = paramValue(S.paramSet, 'm.max_eangvel');
+      if (me !== null && me < r.we) warn('wMaxEangvel', { v: sci(me, 5), we: sci(r.we, 5) });
+    }
+    if (v.prop) {
+      var pa = A.prop.at(v.prop, omega);
+      o.prop = pa;
+      if (!a.byThrust && a.thrust !== null && pa.thrustKg < a.thrust) warn('wThrust', { v: fmt(pa.thrustKg, 2), want: fmt(a.thrust, 2) });
+      if (v.prop.limit_rpm !== null && r.rpm > v.prop.limit_rpm) warn('wRpmLimit', { v: fmt(r.rpm, 0), max: fmt(v.prop.limit_rpm, 0) });
+      else if (v.prop.rec_max_rpm !== null && r.rpm > v.prop.rec_max_rpm) warn('wRpmRec', { v: fmt(r.rpm, 0), max: fmt(v.prop.rec_max_rpm, 0) });
+    }
+    return o;
+  }
+  // значение параметра в импортированном наборе (null, если набора или параметра нет)
+  function paramValue(set, name) {
+    if (!set || !set[name]) return null;
+    return typeof set[name].value === 'number' ? set[name].value : null;
+  }
+
+  function kv(pairs) {
+    var dl = el('dl', { class: 'kv' });
+    pairs.forEach(function (p) {
+      if (p[1] === '') append(dl, el('div', { class: 'kv-head' }, p[0]));
+      else append(dl, el('dt', null, p[0]), el('dd', null, p[1]));
+    });
+    return dl;
+  }
+  // группы: [заголовок|null, строки [символ, название, значение, единица, предупреждение]]
+  function resTable(groups) {
+    var tbl = el('table', { class: 'res' });
+    groups.forEach(function (g) {
+      if (g[0]) append(tbl, el('tr', null, el('th', { colspan: '4' }, g[0])));
+      g[1].forEach(function (rw) {
+        append(tbl, el('tr', null, el('td', { class: 'sym' }, rw[0]), el('td', { class: 'lbl' }, rw[1]),
+          el('td', { class: 'v' + (rw[4] ? ' warn' : '') }, rw[2]), el('td', { class: 'u' }, rw[3])));
+      });
+    });
+    return tbl;
+  }
+  function warnBox(warnings) {
+    if (!warnings.length) return null;
+    return el('div', { class: 'warnbox' },
+      el('div', { class: 'small' }, el('b', null, t('warnTitle'))),
+      el('ul', null, warnings.map(function (w) { return el('li', null, w.text); })));
+  }
+  function resultNav(nav) {
+    clear(nav);
+    append(nav, [
+      el('button', { type: 'button', class: 'btn', onclick: function () { showScreen('input'); } }, t('back')),
+      el('span', { class: 'spacer' }),
+      S.scenario === '13' ? null : el('span', { class: 'muted small' },        // в 1.3 экспортировать нечего
+        S.paramSet ? t('exportBaseFile', { name: S.paramName }) : t('exportBaseNew')),
+      S.scenario === '13' ? null : el('button', { type: 'button', class: 'btn', onclick: exportParam }, t('exportParam')),
+      el('button', { type: 'button', class: 'btn primary', onclick: saveReport }, t('save'))]);
+  }
+
+  function buildResultBody(body, nav) {
+    if (!S.values) { showScreen('input'); return; }
+    S.result = runScenario(S.values);          // пересчёт: тексты предупреждений — на текущем языке
+    if (S.scenario === '11') result11(body);
+    else if (S.scenario === '12') result12(body);
+    else result13(body);
+    resultNav(nav);
+  }
+
+  function result11(body) {
+    var o = S.result, r = o.r, v = S.values, m = v.motor;
+    var has = function (k) { return o.warnings.some(function (w) { return w.key === k; }); };
+    var inp = [
+      [t('motorTitle') + ': ' + (o.motorName || '—'), ''],
+      [t('fPoles'), fmt(m.num_poles, 0)],
+      [t('fFlux') + ', Wb', sci(m.flux_linkage, 5)],
+      [t('fRes') + ', Ohm', sci(m.resistance, 4)],
+      [t('fLq') + ', H', sci(m.induct_quad, 4)],
+      [t('fMaxCurrent') + ', A', m.max_current === null ? '—' : fmt(m.max_current, 2)],
+      [t('sc11Title'), ''],
+      [t('fRpm') + ', ' + t('unitRpm'), fmt(r.rpm, 1)],
+      [t('loadTorque') + ', N·m', fmt(o.tau, 4)],
+      [t('loadPower') + ', W', fmt(r.pmech, 2)],
+      ['f_util', fmt(v.in.fUtil, 3)],
+      ['η', fmt(v.in.eta, 3)]];
+    if (v.prop) {
+      inp.push([t('propTitle') + ': ' + (v.prop.name || '—'), ''],
+        [t('fD') + ', ' + t('unitM'), fmt(v.prop.d_m, 4)],
+        ['c2, N·m·s²/rad²', sci(v.prop.c2, 4)],
+        ['Ct', v.prop.ct === null ? '—' : fmt(v.prop.ct, 4)]);
+    }
+    var table = resTable([
+      [t('gMotor'), [
+        ['K_v', t('lKvRpm'), fmt(r.kvRpm, 2), t('unitKv')],
+        ['K_v', t('lKvRad'), fmt(r.kvRad, 2), t('unitVps')],
+        ['K_τ', t('lKt'), sig(r.kt, 5), 'N·m/A']]],
+      [t('gLoad'), [
+        ['ω', t('lOmega'), fmt(r.omega, 2), t('unitRps')],
+        ['', t('lRpm'), fmt(r.rpm, 1), t('unitRpm')],
+        ['τ', t('lTau'), fmt(o.tau, 4), 'N·m'],
+        ['P_mech', t('lPmech'), fmt(r.pmech, 2), t('unitW')]]],
+      [t('gAc'), [
+        ['f_e', t('lFe'), fmt(r.fe, 2), t('unitHz'), has('wFreq')],
+        ['i_phase', t('lIphase'), fmt(r.iq, 2), t('unitA'), has('wCurrent')],
+        ['i_rms', t('lIrms'), fmt(r.irms, 2), t('unitA')],
+        ['u_d', t('lUd'), fmt(r.ud, 2), t('unitV')],
+        ['u_q', t('lUq'), fmt(r.uq, 2), t('unitV')],
+        ['u_phase', t('lUphase'), fmt(r.uphase, 2), t('unitV')]]],
+      [t('gDc'), [
+        ['u_dc', t('lUdc'), fmt(r.udc, 2), t('unitV')],
+        ['P_dc', t('lPdc'), fmt(r.pdc, 2), t('unitW')],
+        ['i_dc', t('lIdc'), fmt(r.idc, 2), t('unitA')]]],
+      [t('gRef'), [
+        ['ω_e', t('lWe'), fmt(r.we, 1), 'erad/s', has('wMaxEangvel')]]]
+    ]);
+    var cards = [
+      el('div', { class: 'card' }, el('h3', null, t('resInputs')), kv(inp),
+        o.byThrust ? el('div', { class: 'note' }, t('byThrustNote'))
+          : o.loadKind === 'power' ? el('div', { class: 'note' }, t('byPowerNote'))
+          : o.loadKind === 'prop' ? el('div', { class: 'note' }, t('byPropNote')) : null),
+      el('div', { class: 'card' }, el('h3', null, t('resTitle')), table, el('div', { class: 'note' }, t('hWe')))];
+    if (o.prop) {
+      var rows = [['Q', t('pQ'), fmt(o.prop.torque, 4), 'N·m'],
+        ['T', t('pThrust'), fmt(o.prop.thrustKg, 3), t('unitKg'), has('wThrust')]];
+      if (o.thrustWant !== null) rows.push(['', t('pThrustWant'), fmt(o.thrustWant, 3), t('unitKg')]);
+      cards.push(el('div', { class: 'card' }, el('h3', null, t('propTitle') + ': ' + (v.prop.name || '—')), resTable([[null, rows]]),
+        o.loadKind === 'prop' ? null : el('div', { class: 'note' }, t('refPropNote')),      // винт справочно: момент задан вручную
+        o.prop.estimated ? el('div', { class: 'note warn' }, el('span', { class: 'tag user' }, t('estTag')), ' ' + t('estHint')) : null));
+    }
+    var wb = warnBox(o.warnings);
+    if (wb) cards.push(wb);
+    append(body, el('div', { class: 'cols' }, cards));
+  }
+
+  // ========== сценарий 1.3: подбор мотора ==========
+  Object.assign(T.ru, {
+    res13Title: 'Подходящие моторы',
+    selNote: 'Моторы для подбора берутся из базы данных — встроенные и добавленные вами (сейчас: {n}).',
+    selNoteAdd: 'Добавить мотор в базу можно в сценариях 1.1 и 1.2 кнопкой «Сохранить мотор в базу».',
+    unitM: 'м',
+    colMotor: 'Мотор', colFe: 'f_e, Гц', colIq: 'i_phase, А', colUdc: 'u_dc, В', colPmech: 'P_mech, Вт',
+    colPdc: 'P_dc, Вт', colThrust: 'Тяга, кг', colState: 'Состояние',
+    okChip: 'подходит',
+    f_current: 'превышен ток мотора', f_voltage: 'недостаточно напряжения', f_fe: 'f_e > 1400 Гц',
+    f_rpmRec: 'выше рекомендуемых оборотов', f_rpmLimit: 'выше предельных оборотов',
+    f_capped: 'цель не достигается в пределах винта',
+    excludedTitle: 'Исключены из подбора',
+    xFe: 'электрическая частота f_e = {v} Гц больше 1600 Гц',
+    xNodata: 'нет данных: число полюсов, потокосцепление, сопротивление или L_q',
+    sortNote: 'Сначала моторы без предупреждений, дальше — по возрастанию требуемой мощности P_dc, при равенстве — по току i_phase.',
+    sortNoteV: 'Сначала моторы без предупреждений, дальше — по убыванию тяги.',
+    noMatches: 'Подходящих моторов нет.'
+  });
+  Object.assign(T.en, {
+    res13Title: 'Matching motors',
+    selNote: 'Motors for selection come from the database — built-in and added by you (now: {n}).',
+    selNoteAdd: 'To add a motor to the database, use “Save motor to database” in scenarios 1.1 and 1.2.',
+    unitM: 'm',
+    colMotor: 'Motor', colFe: 'f_e, Hz', colIq: 'i_phase, A', colUdc: 'u_dc, V', colPmech: 'P_mech, W',
+    colPdc: 'P_dc, W', colThrust: 'Thrust, kg', colState: 'Status',
+    okChip: 'suitable',
+    f_current: 'motor current exceeded', f_voltage: 'insufficient voltage', f_fe: 'f_e > 1400 Hz',
+    f_rpmRec: 'above recommended RPM', f_rpmLimit: 'above limit RPM',
+    f_capped: 'target not reachable within the propeller limits',
+    excludedTitle: 'Excluded from selection',
+    xFe: 'electrical frequency f_e = {v} Hz is above 1600 Hz',
+    xNodata: 'no data: pole count, flux linkage, resistance or L_q',
+    sortNote: 'Motors without warnings first, then by required power P_dc, then by current i_phase.',
+    sortNoteV: 'Motors without warnings first, then by thrust.',
+    noMatches: 'No matching motors.'
+  });
+
+  function unitOfKind(kind) {
+    return { thrust: t('unitKg'), power: t('unitW'), current: t('unitA'), voltage: t('unitV') }[kind];
+  }
+  function motorLabel(m) {
+    return ((m.vendor || '') + ' ' + (m.model || '')).trim() || m.name || '—';
+  }
+  // шаг 2 в 1.3: вместо блока мотора — пояснение, откуда берутся моторы
+  function selectionNote() {
+    return el('div', { class: 'card' },
+      el('div', { class: 'block-head' }, el('h3', null, t('motorTitle'))),
+      el('p', { class: 'soft' }, t('selNote', { n: allMotors().length })),
+      el('p', { class: 'muted small' }, t('selNoteAdd')),
+      el('div', { class: 'tools' }, el('button', { type: 'button', class: 'btn sm',
+        onclick: function () { openDb('motors', null); } }, t('dbOpen'))));
+  }
+  function run13(v) {
+    var byVoltage = v.in.targetKind === 'voltage';
+    return A.calc13({ prop: v.prop, targetKind: v.in.targetKind, target: v.in.target,
+      udc: byVoltage ? v.in.target : v.in.udc, fUtil: v.in.fUtil, eta: v.in.eta, motors: allMotors() });
+  }
+  function result13(body) {
+    var o = S.result, v = S.values, kind = o.kind;
+    var kindLabel = { thrust: 'tkThrust', power: 'tkPower', current: 'tkCurrent', voltage: 'tkVoltage' }[kind];
+    var inp = [
+      [t('targetTitle') + ': ' + t(kindLabel) + ' = ' + fmt(o.target, 3) + ' ' + unitOfKind(kind), ''],
+      kind === 'voltage' ? null : [t('fUdc') + ', ' + t('unitV'), o.udc > 0 ? fmt(o.udc, 1) : '—'],
+      [t('propTitle') + ': ' + (v.prop.name || '—'), ''],
+      [t('fD') + ', ' + t('unitM'), fmt(v.prop.d_m, 4)],
+      ['Cq', sci(A.prop.cq(v.prop), 4)],
+      ['Ct', v.prop.ct === null ? '—' : fmt(v.prop.ct, 4)],
+      ['f_util', fmt(v.in.fUtil, 3)],
+      ['η', fmt(v.in.eta, 3)]].filter(Boolean);
+    var head = [t('colMotor'), t('unitRpm'), t('colFe'), t('colIq'), t('colUdc'), t('colPmech'), t('colPdc'),
+      t('colThrust'), t('colState')];
+    var rows = o.rows.map(function (x) {
+      var chips = x.flags.length
+        ? x.flags.map(function (f) { return el('span', { class: 'chip warn' }, t('f_' + f)); })
+        : [el('span', { class: 'chip ok' }, t('okChip'))];
+      return el('tr', null,
+        el('td', null, motorLabel(x.motor)),
+        numCell(x.r.rpm, 5), numCell(x.r.fe, 5), numCell(x.r.iq, 4), numCell(x.r.udc, 4),
+        numCell(x.r.pmech, 5), numCell(x.r.pdc, 5), numCell(x.thrustKg, 4),
+        el('td', null, chips));
+    });
+    var estimated = o.rows.some(function (x) { return x.estimated; });
+    append(body,
+      el('div', { class: 'card' }, el('h3', null, t('resInputs')), kv(inp),
+        el('div', { class: 'note' }, t(kind === 'voltage' ? 'sortNoteV' : 'sortNote'))),
+      o.rows.length
+        ? el('div', { class: 'card' }, el('h3', null, t('res13Title')),
+          el('div', { class: 'table-wrap tall' }, tableEl(head, rows)),
+          estimated ? el('div', { class: 'note warn' }, el('span', { class: 'tag user' }, t('estTag')), ' ' + t('estHint')) : null)
+        : el('div', { class: 'card' }, el('p', { class: 'muted' }, t('noMatches'))),
+      o.excluded.length ? el('div', { class: 'card' }, el('h3', null, t('excludedTitle')),
+        el('ul', { class: 'plain' }, o.excluded.map(function (x) {
+          return el('li', null, el('b', null, motorLabel(x.motor)), ' — ',
+            x.reason === 'fe' ? t('xFe', { v: fmt(x.r.fe, 0) }) : t('xNodata'));
+        }))) : null);
+  }
+
+  // ========== сценарий 1.2: параметры регулятора скорости ==========
+  Object.assign(T.ru, {
+    res12Title: 'Параметры регулятора скорости',
+    precHint: 'Значения показаны с полной точностью — копируйте их целиком.',
+    applyHint: 'Введите значения в контроллер как параметры m.eangvel_ctl_kp, m.eangvel_ctl_ki, m.eangvel_ctl_kd, load.linear_coef и load.square_coef — через Kucher или DroneCAN GUI Tool. Кнопка «Экспорт *.param» готовит файл с этими значениями.',
+    hUseProp12: 'Из пропеллера берутся момент инерции J, коэффициент момента Cq и диаметр D. Снимите флажок, чтобы ввести их вручную.'
+  });
+  Object.assign(T.en, {
+    res12Title: 'Speed controller parameters',
+    precHint: 'Values are shown at full precision — copy them whole.',
+    applyHint: 'Enter the values in the controller as parameters m.eangvel_ctl_kp, m.eangvel_ctl_ki, m.eangvel_ctl_kd, load.linear_coef and load.square_coef — via Kucher or DroneCAN GUI Tool. The “Export *.param” button prepares a file with these values.',
+    hUseProp12: 'Moment of inertia J, torque coefficient Cq and diameter D are taken from the propeller. Clear the checkbox to enter them manually.'
+  });
+
+  // полная точность: кратчайшая запись, которая возвращается в то же число
+  function full(v) { return String(Number(Number(v).toPrecision(17))); }
+  function run12(v) {
+    var a = v.in;
+    return Object.assign(A.calc12({ poles: +v.motor.num_poles, flux: +v.motor.flux_linkage, fPwm: a.fPwm, J: a.J,
+      cq: a.cq, D: a.D, gear: a.gear, rho: a.rho, delta: a.delta, ts: a.ts }),
+      { kind: '12', in: a, motorName: v.motor.name, propName: v.prop ? v.prop.name : '' });
+  }
+  function result12(body) {
+    var o = S.result, a = o.in, m = S.values.motor;
+    var inp = [
+      [t('motorTitle') + ': ' + (o.motorName || '—'), ''],
+      ['P', String(Math.round(+m.num_poles))],
+      ['φ, Wb', full(m.flux_linkage)],
+      o.propName ? [t('propTitle') + ': ' + o.propName, ''] : null,
+      ['f_PWM, ' + t('unitHz'), full(a.fPwm)],
+      ['J, ' + t('unitKgm2'), full(a.J)],
+      ['Cq', full(a.cq)],
+      [t('fD12') + ', ' + t('unitM'), full(a.D)],
+      ['R', full(a.gear)],
+      ['ρ, ' + t('unitKgm3'), full(a.rho)],
+      ['δ', full(a.delta)],
+      ['ts', full(a.ts)]].filter(Boolean);
+    var rows = [
+      ['K_p', [el('code', null, 'm.eangvel_ctl_kp')], full(o.kp), 'A·s/erad'],
+      ['K_i', [el('code', null, 'm.eangvel_ctl_ki')], full(o.ki), 'A/erad'],
+      ['K_d', [el('code', null, 'm.eangvel_ctl_kd')], full(o.kd), 'A·s²/erad'],
+      ['C1', [el('code', null, 'load.linear_coef')], full(o.c1), 'N·m·s/rad'],
+      ['C2', [el('code', null, 'load.square_coef')], full(o.c2), 'N·m·s²/rad²']];
+    append(body, el('div', { class: 'cols' },
+      el('div', { class: 'card' }, el('h3', null, t('res12Title')), resTable([[null, rows]]),
+        el('div', { class: 'note' }, t('precHint'))),
+      el('div', { class: 'card' }, el('h3', null, t('resInputs')), kv(inp),
+        el('div', { class: 'note' }, t('applyHint')))));
+  }
+
+  // ========== файл параметров *.param ==========
+  Object.assign(T.ru, {
+    fileImported: 'Загружен {name}: параметров — {n}, поля мотора заполнены.',
+    fileBad: 'Не удалось прочитать файл параметров: в нём нет ни одного параметра.',
+    fileNoMotor: 'В файле нет параметров мотора (m.num_poles, m.flux_linkage, m.resistance, m.induct_quadrat).',
+    exportDoneFile: 'Файл {name} сохранён: все параметры из {base}, изменены только рассчитанные.',
+    exportDoneNew: 'Файл {name} сохранён: параметры мотора и регулятора; остальные настройки контроллера не тронуты.',
+    exportBaseFile: 'Экспорт соберёт файл из загруженного {name}: изменятся только параметры мотора и рассчитанные.',
+    exportBaseNew: 'Экспорт создаст файл только с параметрами мотора и регулятора — остальные настройки контроллера не тронуты.'
+  });
+  Object.assign(T.en, {
+    fileImported: 'Loaded {name}: {n} parameters, motor fields filled.',
+    fileBad: 'Could not read the parameter file: it contains no parameters.',
+    fileNoMotor: 'The file has no motor parameters (m.num_poles, m.flux_linkage, m.resistance, m.induct_quadrat).',
+    exportDoneFile: 'File {name} saved: all parameters from {base}, only the calculated ones changed.',
+    exportDoneNew: 'File {name} saved: motor and controller parameters; the other controller settings are untouched.',
+    exportBaseFile: 'Export builds the file from the loaded {name}: only the motor and the calculated parameters change.',
+    exportBaseNew: 'Export creates a file with motor and controller parameters only — the other controller settings are untouched.'
+  });
+
+  function safeName(s) {
+    return (String(s || '').trim().replace(/[^A-Za-z0-9А-Яа-яЁё._-]+/g, '_').replace(/^_+|_+$/g, '') || 'motor').slice(0, 48);
+  }
+  // скачивание текстового файла в UTF-8 (bom — с меткой BOM, её понимают Excel и Блокнот)
+  function download(name, text, mime, bom) {
+    var blob = new Blob([bom ? '\uFEFF' : '', text], { type: mime || 'text/plain;charset=utf-8' });
+    var url = URL.createObjectURL(blob), a = document.createElement('a');
+    a.href = url;
+    a.download = name;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+  }
+  // импорт: заполняет блок мотора, запоминает весь набор, vsi.pwm_freq подставляет в 1.2
+  function applyParamFile(text, fileName) {
+    var params = A.param.parse(text), names = Object.keys(params), motor, pw;
+    if (!names.length) { toast(t('fileBad'), 'err'); return false; }
+    motor = A.param.motorFrom(params);
+    if (!motor) { toast(t('fileNoMotor'), 'err'); return false; }
+    function rawOf(name, alt) {
+      var x = params[name] || (alt ? params[alt] : null);
+      return x && typeof x.value === 'number' ? x.raw : '';
+    }
+    S.motor = { source: 'file', edited: false, id: null, vendor: '', model: '', fileName: fileName,
+      name: fileName.replace(/\.[^.]*$/, ''),
+      num_poles: rawOf('m.num_poles'), max_current: rawOf('m.max_current'), flux_linkage: rawOf('m.flux_linkage'),
+      resistance: rawOf('m.resistance'), induct_direct: rawOf('m.induct_direct'),
+      induct_quad: rawOf('m.induct_quad', 'm.induct_quadrat') };
+    S.paramSet = params;
+    S.paramName = fileName;
+    pw = paramValue(params, 'vsi.pwm_freq');
+    if (pw !== null && pw > 0) S.in12.fPwm = String(pw);
+    render();
+    toast(t('fileImported', { name: fileName, n: names.length }));
+    return true;
+  }
+  function importParamFile() { $('file-param').click(); }
+  $('file-param').addEventListener('change', function (e) {
+    var f = e.target.files && e.target.files[0], rd;
+    if (!f) return;
+    rd = new FileReader();
+    rd.onload = function () { applyParamFile(String(rd.result), f.name); };
+    rd.onerror = function () { toast(t('fileBad'), 'err'); };
+    rd.readAsText(f);
+    e.target.value = '';                       // тот же файл можно выбрать снова
+  });
+  // экспорт: загруженный набор с обновлёнными параметрами мотора и расчёта; без набора — только они
+  function exportParam() {
+    var m = S.motor, o = S.result, upd = {}, base = S.paramSet ? S.paramName : '', name;   // основа — загруженный набор, если он есть
+    var lq = S.paramSet && S.paramSet['m.induct_quad'] ? 'm.induct_quad' : 'm.induct_quadrat';   // написание как в файле
+    function put(n, v) { if (v !== null && v !== undefined && String(v).trim() !== '') upd[n] = String(v).trim(); }
+    put('m.num_poles', m.num_poles);
+    put('m.max_current', m.max_current);
+    put('m.flux_linkage', m.flux_linkage);
+    put('m.resistance', m.resistance);
+    put('m.induct_direct', m.induct_direct);
+    put(lq, m.induct_quad);
+    if (S.scenario === '12' && o) {
+      upd['m.eangvel_ctl_kp'] = o.kp;
+      upd['m.eangvel_ctl_ki'] = o.ki;
+      upd['m.eangvel_ctl_kd'] = o.kd;
+      upd['load.linear_coef'] = o.c1;
+      upd['load.square_coef'] = o.c2;
+    }
+    if (S.scenario === '11' && o && o.warnings.some(function (w) { return w.key === 'wMaxEangvel'; })) upd['m.max_eangvel'] = Math.ceil(o.r.we);
+    name = 'arma_vmg_' + safeName(base ? base.replace(/\.[^.]*$/, '') : (m.name || 'motor')) + '.param';
+    download(name, A.param.export(S.paramSet, upd));
+    toast(base ? t('exportDoneFile', { name: name, base: base }) : t('exportDoneNew', { name: name }));
+  }
+
+  // ========== сохранить: отчёт, запись в базу, файл базы ==========
+  Object.assign(T.ru, {
+    repTitle: 'ВМГ-калькулятор Arma — отчёт', repScenario: 'Сценарий', repDate: 'Дата',
+    repWarnNote: '(!) — предупреждение: на экране такое значение выделено жёлтым.',
+    reportSaved: 'Отчёт сохранён: {name}',
+    dbVendor: 'Производитель', dbModel: 'Модель', dbSave: 'Сохранить в базу',
+    dbNameRequired: 'Введите название — производителя, модель или и то и другое.',
+    dbSaveMotorHint: 'В базу попадут параметры мотора из блока — в том числе загруженные из файла *.param.',
+    dbSavePropHint: 'В базу попадут размеры и коэффициенты пропеллера из блока.',
+    dbSaved: '{kind} «{name}» сохранён в базу данных.', dbUpdated: 'Запись «{name}» обновлена.',
+    dbAlready: '«{name}» уже есть в базе данных.', dbCheckFields: 'Нельзя сохранить: заполните выделенные поля.',
+    dbExportJson: 'Экспорт JSON', dbExportCsv: 'Экспорт CSV', dbImport: 'Импорт',
+    dbCsvHint: 'Текущая таблица; разделитель «;», запятая в дроби — для Excel с русской локалью.',
+    dbFileSaved: 'Файл базы сохранён: {name}',
+    dbImported: 'Импортировано: моторов — {m}, пропеллеров — {p}, пропущено — {s}.',
+    dbImportNone: 'Нечего импортировать: все записи файла ({n}) уже есть в базе.',
+    dbImportBad: 'Не удалось прочитать файл базы: ожидается JSON (arma_vmg_db) или CSV с заголовками, как в выгрузке.'
+  });
+  Object.assign(T.en, {
+    repTitle: 'Arma powertrain calculator — report', repScenario: 'Scenario', repDate: 'Date',
+    repWarnNote: '(!) — warning: such a value is highlighted yellow on the screen.',
+    reportSaved: 'Report saved: {name}',
+    dbVendor: 'Vendor', dbModel: 'Model', dbSave: 'Save to database',
+    dbNameRequired: 'Enter a name — the vendor, the model, or both.',
+    dbSaveMotorHint: 'The motor parameters from the block go to the database, including those loaded from a *.param file.',
+    dbSavePropHint: 'The propeller dimensions and coefficients from the block go to the database.',
+    dbSaved: '{kind} “{name}” saved to the database.', dbUpdated: 'Record “{name}” updated.',
+    dbAlready: '“{name}” is already in the database.', dbCheckFields: 'Cannot save: fill in the highlighted fields.',
+    dbExportJson: 'Export JSON', dbExportCsv: 'Export CSV', dbImport: 'Import',
+    dbCsvHint: 'Current table; “;” separator, comma as decimal mark — for Excel with Russian locale.',
+    dbFileSaved: 'Database file saved: {name}',
+    dbImported: 'Imported: motors — {m}, propellers — {p}, skipped — {s}.',
+    dbImportNone: 'Nothing to import: all {n} records of the file are already in the database.',
+    dbImportBad: 'Could not read the database file: expected JSON (arma_vmg_db) or CSV with headers as in the export.'
+  });
+
+  function slice(list) { return Array.prototype.slice.call(list); }
+  function pad(s, n) { s = String(s); while (s.length < n) s += ' '; return s; }
+  function two(n) { return (n < 10 ? '0' : '') + n; }
+  // строки таблицы с выравниванием по самому широкому значению столбца
+  function tableLines(rows) {
+    var w = [];
+    rows.forEach(function (r) { r.forEach(function (c, i) { w[i] = Math.max(w[i] || 0, String(c).length); }); });
+    return rows.map(function (r) {
+      return ('  ' + r.map(function (c, i) { return i < r.length - 1 ? pad(c, w[i] + 2) : c; }).join('')).replace(/\s+$/, '');
+    });
+  }
+  function cellText(td) {
+    var chips = slice(td.querySelectorAll('.chip'));
+    return chips.length ? chips.map(function (c) { return c.textContent; }).join(', ')
+      : td.textContent.replace(/\s+/g, ' ').trim();
+  }
+  // отчёт снимается с экрана результатов: заголовки, исходные данные, таблицы, предупреждения
+  function reportText() {
+    var lines = [], d = new Date(), body = $('result-body'), cards = slice(body.querySelectorAll('.card'));
+    lines.push(t('repTitle'), t('repScenario') + ': ' + t('sc' + S.scenario),
+      t('repDate') + ': ' + d.getFullYear() + '-' + two(d.getMonth() + 1) + '-' + two(d.getDate()) + ' ' + two(d.getHours()) + ':' + two(d.getMinutes()), '');
+    cards.forEach(function (card) {
+      var h = card.querySelector('h3'), head = h ? h.textContent : '';
+      if (head) lines.push(head);
+      slice(card.querySelectorAll('dl.kv > *')).forEach(function (n) {
+        var dd = n.nextElementSibling;
+        if (n.tagName === 'DIV') { if (n.textContent !== head) lines.push('  ' + n.textContent); }
+        else if (n.tagName === 'DT' && dd && dd.tagName === 'DD' && dd.textContent !== '') lines.push('  ' + n.textContent + ': ' + dd.textContent);
+      });
+      var res = slice(card.querySelectorAll('table.res tr'));
+      if (res.length) {
+        lines.push.apply(lines, tableLines(res.map(function (tr) {
+          var c = tr.cells;
+          return c.length === 1 ? [c[0].textContent]
+            : [c[0].textContent.trim(), c[1].textContent.trim(), c[2].textContent.trim() + (c[2].classList.contains('warn') ? ' (!)' : ''), c[3].textContent.trim()];
+        })));
+      }
+      var grid = card.querySelector('table.grid');
+      if (grid) {
+        lines.push.apply(lines, tableLines(slice(grid.querySelectorAll('tr')).map(function (tr) {
+          return slice(tr.cells).map(cellText);
+        })));
+      }
+      slice(card.querySelectorAll('ul.plain li, .note')).forEach(function (n) { lines.push('  ' + n.textContent); });
+      lines.push('');
+    });
+    var warns = slice(body.querySelectorAll('.warnbox li'));
+    if (warns.length) {
+      warns.forEach(function (li) { lines.push('  (!) ' + li.textContent); });
+      lines.push('', '  ' + t('repWarnNote'));
+    }
+    return lines.join('\r\n') + '\r\n';
+  }
+  function saveReport() {
+    if (!S.result) return;
+    var d = new Date(), name = 'arma_vmg_report_1.' + S.scenario[1] + '_' + d.getFullYear() + '-' + two(d.getMonth() + 1) + '-' + two(d.getDate()) + '.txt';
+    download(name, reportText(), 'text/plain;charset=utf-8', true);
+    toast(t('reportSaved', { name: name }));
+  }
+
+  // ---------- сохранение мотора и пропеллера в базу ----------
+  // число из поля блока (запятая допустима) или null, если оно не проходит проверку check
+  function fieldNum(s, check) {
+    var v = num(s);
+    if (isNaN(v)) return null;
+    if (check === 'pos' && v <= 0) return null;
+    if (check === 'nonneg' && v < 0) return null;
+    if (check === 'int' && v !== Math.round(v)) return null;
+    return v;
+  }
+  var MOTOR_REQUIRED = [['num_poles', 'int'], ['flux_linkage', 'pos'], ['resistance', 'pos'], ['induct_quad', 'nonneg']];
+  var PROP_REQUIRED = [['d_m', 'pos'], ['c2', 'pos'], ['rho_test', 'pos']];
+  function invalidFields(kind) {
+    var o = kind === 'motors' ? S.motor : S.prop, req = kind === 'motors' ? MOTOR_REQUIRED : PROP_REQUIRED;
+    return req.filter(function (f) { return fieldNum(o[f[0]], f[1]) === null; }).map(function (f) { return f[0]; });
+  }
+  // данные мотора из блока -> запись базы (или null, если обязательные поля не заполнены)
+  function motorData() {
+    var m = S.motor, r = { num_poles: fieldNum(m.num_poles, 'int'), flux_linkage: fieldNum(m.flux_linkage, 'pos'),
+      resistance: fieldNum(m.resistance, 'pos'), induct_quad: fieldNum(m.induct_quad, 'nonneg') };
+    if (invalidFields('motors').length || r.num_poles % 2 !== 0) return null;
+    r.induct_direct = fieldNum(m.induct_direct, 'nonneg');
+    r.max_current = fieldNum(m.max_current, 'pos');
+    r.kv = Math.round(A.constants(r).kvRpm * 10) / 10;
+    r.power_w = null;
+    r.flux_src = r.rs_src = r.l_src = 'user';
+    r.source = 'arma-vmg-calculator';
+    return r;
+  }
+  function propData() {
+    var p = S.prop, r = { d_m: fieldNum(p.d_m, 'pos'), c2: fieldNum(p.c2, 'pos'), rho_test: fieldNum(p.rho_test, 'pos') };
+    if (invalidFields('props').length) return null;
+    r.c1 = fieldNum(p.c1, 'nonneg') || 0;
+    r.pitch_m = fieldNum(p.pitch_m, 'pos');
+    r.ct = fieldNum(p.ct, 'pos');
+    r.j_kgm2 = fieldNum(p.j_kgm2, 'pos');
+    r.rec_max_rpm = fieldNum(p.rec_max_rpm, 'pos');
+    r.limit_rpm = fieldNum(p.limit_rpm, 'pos');
+    r.cq = A.prop.cq(r);
+    r.complete = true;
+    r.ct_src = r.ct !== null ? 'user' : null;
+    r.j_src = r.j_kgm2 !== null ? 'user' : null;
+    r.source = 'arma-vmg-calculator';
+    return r;
+  }
+  // окно «Сохранить в базу»: пользователь называет запись
+  function saveToDb(kind) {
+    var isM = kind === 'motors', o = isM ? S.motor : S.prop, data, bad;
+    if (S.scenario === '13' && isM) return;
+    bad = invalidFields(kind);
+    if (bad.length) {
+      slice(document.querySelectorAll('#input-body input[data-field]')).forEach(function (i) { i.classList.remove('err'); });
+      bad.forEach(function (f) {
+        var i = document.querySelector('#input-body [data-field="' + (isM ? 'motor.' : 'prop.') + f + '"]');
+        if (i) i.classList.add('err');
+      });
+      toast(t('dbCheckFields'), 'err');
+      return;
+    }
+    data = isM ? motorData() : propData();
+    if (!data) { toast(t('dbCheckFields'), 'err'); return; }        // нечётное число полюсов
+    var vendor = el('input', { type: 'text', value: o.vendor || '', autocomplete: 'off' });
+    var model = el('input', { type: 'text', value: o.model || (o.vendor ? '' : o.name || ''), autocomplete: 'off' });
+    var err = el('div', { class: 'hint', style: 'color: var(--red)' });
+    var existing = o.source === 'db' && o.id ? U[kind].filter(function (r) { return r.id === o.id; })[0] : null;
+    function save() {
+      var v = vendor.value.trim(), mdl = model.value.trim(), name = (v + ' ' + mdl).trim(), rec;
+      if (!name) { err.textContent = t('dbNameRequired'); (v ? model : vendor).classList.add('err'); return; }
+      if (existing && !o.edited && existing.vendor === v && existing.model === mdl) {
+        closeModal(); toast(t('dbAlready', { name: name })); return;
+      }
+      rec = existing || {};
+      Object.keys(data).forEach(function (k) { rec[k] = data[k]; });
+      rec.vendor = v;
+      rec.model = mdl;
+      if (!rec.id) { rec.id = A.db.newId(); addUser(kind, rec); }
+      else saveUser();
+      o.source = 'db';                         // блок остаётся заполненным, но теперь указывает на запись базы
+      o.id = rec.id; o.vendor = v; o.model = mdl; o.name = name; o.edited = false;
+      if (!isM) o.complete = true;
+      closeModal(); render();
+      toast(t(existing ? 'dbUpdated' : 'dbSaved', { kind: t(isM ? 'motorTitle' : 'propTitle'), name: name }));
+    }
+    [vendor, model].forEach(function (inp) {
+      inp.addEventListener('input', function () { inp.classList.remove('err'); err.textContent = ''; });
+      inp.addEventListener('keydown', function (e) { if (e.key === 'Enter') save(); });
+    });
+    openModal(t(isM ? 'saveMotor' : 'saveProp'),
+      [ el('div', { class: 'fields' },
+          el('div', { class: 'field' }, el('label', null, t('dbVendor')), vendor),
+          el('div', { class: 'field' }, el('label', null, t('dbModel')), model)),
+        el('div', { class: 'hint' }, t(isM ? 'dbSaveMotorHint' : 'dbSavePropHint')), err ],
+      [ el('button', { type: 'button', class: 'btn', onclick: closeModal }, t('close')),
+        el('button', { type: 'button', class: 'btn primary', onclick: save }, t('dbSave')) ]);
+    (o.vendor ? model : vendor).focus();
+  }
+  function saveMotorToDb() { saveToDb('motors'); }
+  function savePropToDb() { saveToDb('props'); }
+
+  // ---------- файл базы ----------
+  var dbReopen = null;                        // перерисовать окно базы после импорта
+  function dbFileButtons(currentKind, reopen) {
+    return [
+      el('button', { type: 'button', class: 'btn sm', onclick: function () {
+        download('arma_vmg_db.json', JSON.stringify({ format: 'arma-vmg-db', version: 1, motors: allMotors(), props: allProps() }, null, 1));
+        toast(t('dbFileSaved', { name: 'arma_vmg_db.json' }));
+      } }, t('dbExportJson')),
+      el('button', { type: 'button', class: 'btn sm', title: t('dbCsvHint'), onclick: function () {
+        var kind = currentKind();                 // таблица, открытая в окне в момент нажатия
+        var name = 'arma_vmg_' + kind + '.csv';
+        download(name, A.db.csv(kind, kind === 'motors' ? allMotors() : allProps()), 'text/csv;charset=utf-8', true);
+        toast(t('dbFileSaved', { name: name }));
+      } }, t('dbExportCsv')),
+      el('button', { type: 'button', class: 'btn sm ghost', onclick: function () { dbReopen = reopen; $('file-db').click(); } }, t('dbImport'))
+    ];
+  }
+  // файл базы (JSON arma_vmg_db или CSV) -> добавление записей к текущей базе; true, если база изменилась
+  function importDb(text) {
+    var data = null, lists, mm, pp;
+    function propsLike(o) { return o && typeof o === 'object' && 'd_m' in o; }
+    try { data = JSON.parse(text); } catch (e) { data = null; }
+    if (data && typeof data === 'object') {
+      if (Array.isArray(data)) lists = propsLike(data[0]) ? { props: data, motors: [] } : { motors: data, props: [] };
+      else if (data.motors || data.props) lists = { motors: data.motors || [], props: data.props || [] };
+      else lists = propsLike(data) ? { props: [data], motors: [] } : { motors: [data], props: [] };
+    } else {
+      var csv = A.db.parseCsv(text);
+      lists = { motors: [], props: [] };
+      lists[csv.kind] = csv.rows;
+    }
+    if (!lists.motors.length && !lists.props.length) { toast(t('dbImportBad'), 'err'); return false; }
+    mm = A.db.merge('motors', lists.motors, A.DB.motors, U.motors);
+    pp = A.db.merge('props', lists.props, A.DB.props, U.props);
+    var skipped = mm.skipped + pp.skipped;
+    if (!mm.added && !mm.updated && !pp.added && !pp.updated) {
+      toast(skipped ? t('dbImportNone', { n: skipped }) : t('dbImportBad'), 'err');
+      return false;
+    }
+    U.motors = mm.list;
+    U.props = pp.list;
+    saveUser();
+    render();
+    toast(t('dbImported', { m: mm.added + mm.updated, p: pp.added + pp.updated, s: skipped }));
+    return true;
+  }
+  $('file-db').addEventListener('change', function (e) {
+    var f = e.target.files && e.target.files[0], rd, reopen = dbReopen;
+    if (!f) return;
+    rd = new FileReader();
+    rd.onload = function () { if (importDb(String(rd.result)) && reopen) reopen(); };
+    rd.onerror = function () { toast(t('dbImportBad'), 'err'); };
+    rd.readAsText(f);
+    e.target.value = '';
+  });
+
+  /* __UI__ */
+
+  // ---------- запуск ----------
+  function init() {
+    store.probe();
+    var saved = store.get('arma_vmg_lang');
+    var nav = (navigator.language || 'ru').toLowerCase();
+    S.lang = saved === 'en' || saved === 'ru' ? saved : (nav.indexOf('ru') === 0 ? 'ru' : 'en');
+    var langButtons = document.querySelectorAll('.lang button');
+    for (var i = 0; i < langButtons.length; i++) {
+      langButtons[i].addEventListener('click', function (e) {
+        S.lang = e.currentTarget.getAttribute('data-lang');
+        store.set('arma_vmg_lang', S.lang);
+        render();
+      });
+    }
+    $('btn-input-back').addEventListener('click', function () { showScreen('home'); });
+    $('btn-input-calc').addEventListener('click', calculate);
+    $('modal-close').addEventListener('click', closeModal);
+    $('backdrop').addEventListener('click', function (e) { if (e.target === $('backdrop')) closeModal(); });
+    document.addEventListener('keydown', function (e) { if (e.key === 'Escape') closeModal(); });
+    render();
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init();
+})();
+</script>
+</body>
+</html>
